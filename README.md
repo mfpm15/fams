@@ -33,7 +33,7 @@ Build sengaja gagal bila salah satunya kosong.
 ## Keamanan
 
 - Sesi memakai cookie `HttpOnly`; token CSRF hanya dipegang di memori.
-- Yang tersimpan di HP: nama pencatat, zona waktu, pilihan tampilan, isian botol terakhir, catatan yang belum terkirim, serta tanggal lahir dan kontak darurat (supaya tanda bahaya tetap bisa dinilai tanpa sinyal). Foto dan video yang belum selesai dikirim juga menunggu di HP. Keluar akan menghapus semuanya kecuali tema.
+- Yang tersimpan di HP: nama pencatat, zona waktu, ringkasan terakhir Beranda (bisa dimatikan), pesan asisten yang belum terkirim, pilihan tampilan, isian botol terakhir, catatan yang belum terkirim, serta tanggal lahir dan kontak darurat (supaya tanda bahaya tetap bisa dinilai tanpa sinyal). Foto dan video yang belum selesai dikirim juga menunggu di HP. Keluar akan menghapus semuanya kecuali tema.
 - Foto hanya dibaca AI bila pengguna memilihnya untuk foto itu. Berkas asli dikirim langsung ke Google Drive keluarga lewat sesi unggah sekali pakai; token Google tidak pernah sampai ke HP.
 - Jawaban `/api` tidak disimpan di service worker maupun CDN.
 

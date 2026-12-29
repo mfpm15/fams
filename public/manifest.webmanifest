@@ -8,7 +8,9 @@
     { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
-    { "name": "Log hari ini", "url": "/#/log", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
-    { "name": "Obat", "url": "/#/health", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] }
+    { "name": "Menyusui", "url": "/#/home?catat=breast", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Botol", "url": "/#/home?catat=bottle", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Popok", "url": "/#/home?catat=diaper", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Tidur", "url": "/#/home?catat=sleep", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] }
   ]
 }

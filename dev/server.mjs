@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { createServer, request as httpRequest } from "node:http";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
 
 const root = fileURLToPath(new URL("../public", import.meta.url));
 const port = Number(process.env.PORT || 4310);
@@ -53,7 +54,13 @@ createServer((req, res) => {
   try {
     if (!join(root, path).startsWith(root)) throw new Error("di luar public/");
     res.setHeader("Content-Type", TYPES[extname(path)] || "application/octet-stream");
-    res.end(readFileSync(join(root, path)));
+    let body = readFileSync(join(root, path));
+    // Netlify memampatkan teks; ditiru supaya ukuran waktu buka di sini mirip
+    if (/^(text|application\/manifest)/.test(TYPES[extname(path)] || "") && /gzip/.test(req.headers["accept-encoding"] || "")) {
+      body = gzipSync(body);
+      res.setHeader("Content-Encoding", "gzip");
+    }
+    res.end(body);
   } catch {
     res.writeHead(404).end("Tidak ada");
   }

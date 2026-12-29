@@ -138,6 +138,23 @@ register({
 // --- Permintaan ---
 
 export const requests = {
+  stockform: () => {
+    const ml = decimal(F.s_ml, "Isi", "s_ml");
+    if (!ml) throw wrong("s_ml", "Isi jumlahnya dalam ml.");
+    const at = fromLocalInput(F.s_at, S.tz);
+    if (!at) throw wrong("s_at", "Isi waktu diperahnya.");
+    if (!F.s_place) throw new Error("Pilih tempat menyimpannya.");
+    return { path: "/api/stock", body: { ml, place: F.s_place, expressed_at: at } };
+  },
+  vaccine: () => {
+    if (!F.given_on) throw wrong("given_on", "Isi tanggal diberikannya.");
+    return { path: `/api/vaccines/${F.dose.id}`, body: { rev: F.dose.rev, given_on: F.given_on, place: text(F.v_where), product: text(F.v_product) } };
+  },
+  latefinish: () => {
+    const end = fromLocalInput(F.late_end, S.tz);
+    if (!end || end <= F.timer.started_at || end > now() + 60) throw wrong("late_end", "Jamnya harus sesudah mulai dan sudah terjadi.");
+    return { path: "/api/timer", body: { kind: F.timer.kind, op: "finish", id: F.timer.id, rev: F.timer.rev, ended_at: end } };
+  },
   baby: () => {
     if (!text(F.name_)) throw wrong("name_", "Isi nama bayi.");
     if (!F.birth_date) throw wrong("birth_date", "Isi tanggal lahir.");

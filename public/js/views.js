@@ -1,5 +1,7 @@
 // Isi tiap halaman. Fungsi di sini hanya mengubah keadaan menjadi HTML.
 import { age, clock, dateLong, dateShort, dayName, duration, minuteOfDay, num, partOfDay, SIDES, whenLabel } from "./format.js";
+import { autoPage, homeCards, reportPage, stockPage, timerPage, vaccines, whoCards, whoFoot, whoNotes } from "./care.js";
+import { thread } from "./chat.js";
 import { doseLabel } from "./forms.js";
 import { T } from "./health-texts.js";
 import { icon, windowScene } from "./icons.js";
@@ -10,7 +12,7 @@ import { agoText, blank, esc, eventRow, helpBox, loading, ribbon, segments, sour
 const TABS = [["home", "Beranda"], ["log", "Log"], ["plus", "Catat"], ["health", "Kesehatan"], ["more", "Lainnya"]];
 
 export function nav(page) {
-  const main = { ask: "more", photos: "more", summary: "more", recap: "more", danger: "more", family: "more", medlog: "health" }[page] || page;
+  const main = { ask: "more", photos: "more", summary: "more", recap: "more", danger: "more", family: "more", auto: "more", medlog: "health", stock: "home" }[page] || page;
   return TABS.map(([k, label]) =>
     k === "plus"
       ? `<button class="nav-plus" data-act="quick" aria-label="Catat sesuatu">${icon("plus")}</button>`
@@ -34,8 +36,8 @@ export function login() {
   return `<main class="gate">
     <div class="gate-art sky-card-${partOfDay(minuteOfDay(now(), S.tz))}">${windowScene(partOfDay(minuteOfDay(now(), S.tz)))}</div>
     <form class="card" data-form="login">
-      <h1>Masuk</h1>
-      <p>Pakai PIN keluarga yang sama dengan dashboard lama.</p>
+      <h1>Zera</h1>
+      <p>Catatan tumbuh keluarga. Masukkan PIN keluarga Anda.</p>
       <label for="pin">PIN keluarga</label>
       <input id="pin" name="pin" type="password" autocomplete="current-password" required ${S.error ? 'aria-invalid="true" aria-describedby="pin-error"' : ""}>
       ${S.error ? `<p class="error" id="pin-error" role="alert">${esc(S.error)}</p>` : ""}
@@ -84,7 +86,7 @@ function timerCard(t) {
   const forgot = ["sleep", "cry"].includes(t.kind) || t.state === "review"
     ? `<button class="link" data-act="timer" data-kind="${t.kind}" data-op="unknown">Lupa jam selesai</button>` : "";
   return `<section class="card timer t-${key}"><div class="timer-top"><span class="dot">${icon(key)}</span>
-      <div><h2>${timerName(t.kind)}</h2><small>${status} · ${esc(t.by)}</small></div>${tickText(t)}</div>
+      <div><h2>${timerName(t.kind)}</h2><small>${status} · ${esc(t.by)}</small></div>${["dbf", "sleep"].includes(t.kind) ? `<a class="to-big" href="#/timer?${t.kind}" aria-label="Buka layar besar">${tickText(t)}${icon("expand")}</a>` : tickText(t)}</div>
     <div class="btns">${buttons}</div>${forgot}</section>`;
 }
 
@@ -99,13 +101,18 @@ function setupCard() {
   return `<section class="card list setup"><h2>Lengkapi dulu</h2>${step(!S.setup, "open-baby", "Profil bayi", "Tanggal lahir untuk menilai suhu")}${step(Boolean(S.contacts), "open-contacts", "Kontak darurat", "IGD terdekat dan bidan")}${S.caregivers.length < 2 ? step(false, "open-person", "Pengasuh lain", "Boleh nanti") : ""}</section>`;
 }
 
+/** Satu kotak untuk semua: kalimat umum langsung tersimpan, sisanya disiapkan asisten. */
+const story = () => `<form class="story" data-form="story"><label for="story-text">Tulis atau ucapkan apa yang terjadi</label><div><input id="story-text" name="q" maxlength="800" autocomplete="off" enterkeyhint="send" placeholder="asip 60 ml jam 9">
+  <button class="round main" aria-label="Kirim">${icon("send")}</button></div></form>`;
+const nextChips = (list) => (list.length ? `<div class="next" role="group" aria-label="Sekali ketuk langsung tercatat">${list.map((n, i) => `<button class="chip t-${n.key}" data-act="next" data-id="${i}">${icon(n.do === "timer" ? "play" : "plus")}${esc(n.label)}</button>`).join("")}</div>` : "");
+
 const QUICK = [["breast", "Menyusui"], ["bottle", "Botol"], ["pump", "Pompa"], ["diaper", "Popok"], ["sleep", "Tidur"]];
 
 export function home() {
   const h = S.home;
   const part = partOfDay(minuteOfDay(now(), S.tz));
   const greet = `<header class="hello sky-card-${part}"><div><p>Selamat ${part}${S.me ? `, ${esc(S.me.name)}` : ""}</p>
-    <h1>${h ? esc(h.baby.name) : "Beranda"}</h1>${h?.baby.age ? `<span>${age(h.baby.age)}</span>` : ""}</div>${windowScene(part)}</header>`;
+    <h1>${h?.baby.name ? esc(h.baby.name) : "Beranda"}</h1>${h?.baby.age ? `<span>${age(h.baby.age)}</span>` : ""}</div>${windowScene(part)}</header>`;
   const five = `<div class="five">${QUICK.map(([k, label]) => `<button class="t-${k}" data-act="open" data-sheet="${k}"><i>${icon(k)}</i>${label}</button>`).join("")}</div>`;
   if (!h) {
     return `<main>${greet}${connection()}${five}${S.online ? loading(3) : `${waitingList() || `<section class="card">${blank("cloud", "Ringkasan menunggu sinyal", "Tombol catat di atas tetap bisa dipakai.")}</section>`}`}</main>`;
@@ -116,9 +123,12 @@ export function home() {
     ${lastCard("breast", "Menyusui", b, now(), [b?.next_side ? `Berikutnya <b>${SIDES[b.next_side]}</b>` : b?.side ? `Terakhir ${SIDES[b.side]}` : "", `Hari ini ${t.breastfeeds}×`])}
     ${lastCard("bottle", "Botol", h.bottle, now(), [h.bottle?.ml != null ? `<b>${num(h.bottle.ml)} ml</b> ${esc(h.bottle.subtype === "Unknown" ? "" : h.bottle.subtype)}` : "", `Hari ini ${t.bottles}×${t.bottle_ml ? `, ${num(t.bottle_ml)} ml` : ""}`])}
   </div>`;
-  const pump = `<button class="card strip t-pump" data-act="open" data-sheet="pump"><span class="dot">${icon("pump")}</span><span><b>Pompa</b>
-    <small>${h.pump ? agoText(h.pump.at) : "Belum ada catatan"}</small></span><span class="strip-end"><b>${num(t.pump_ml)} ml</b><small>hari ini</small></span></button>`;
-  return `<main>${greet}${connection()}${h.timers.map(timerCard).join("")}${h.resumable.map(resumeCard).join("")}${cards}${five}${setupCard()}${pump}
+  const pump = `<div class="card strip t-pump"><button data-act="open" data-sheet="pump"><span class="dot">${icon("pump")}</span><span><b>Pompa</b>
+    <small>${h.pump ? agoText(h.pump.at) : "Belum ada catatan"}</small></span></button><a href="#/stock" class="strip-end"><b>${h.stock?.ml ? `${num(h.stock.ml)} ml` : "Stok"}</b><small>${h.stock?.ml ? `stok, ${h.stock.count} wadah` : "ASI perah"}</small></a></div>`;
+  if (h.saved) {
+    return `<main>${greet}${connection()}<p class="hint">Ringkasan terakhir, ${whenLabel(h.server_now, S.tz, new Date(now() * 1000).toLocaleDateString("en-CA", { timeZone: S.tz }))}.</p>${cards}${five}${story()}${waitingList()}</main>`;
+  }
+  return `<main>${greet}${connection()}${h.timers.map(timerCard).join("")}${h.resumable.map(resumeCard).join("")}${cards}${nextChips(h.next || [])}${five}${story()}${homeCards(h.cards || [])}${setupCard()}${pump}
     ${waitingList()}
     <section class="card list"><h2>Terbaru<a class="link" href="#/log">Lihat semua</a></h2>
     ${h.recent.length ? h.recent.map((e) => eventRow(e)).join("") : blank("note", "Belum ada catatan", "Ketuk salah satu tombol di atas untuk mulai.")}</section></main>`;
@@ -160,11 +170,11 @@ function history() {
 // --- Kesehatan ---
 
 export function health() {
-  const head = `<header class="page"><h1>Kesehatan</h1>${segments("health-tab", S.healthTab, [["med", "Obat"], ["grow", "Tumbuh"], ["visit", "Kontrol"]])}</header>`;
-  const body = S.healthTab === "med" ? meds() : S.healthTab === "grow" ? growth() : visits();
+  const head = `<header class="page"><h1>Kesehatan</h1>${segments("health-tab", S.healthTab, [["med", "Obat"], ["grow", "Tumbuh"], ["vaccine", "Vaksin"], ["visit", "Kontrol"]])}</header>`;
+  const body = S.healthTab === "med" ? meds() : S.healthTab === "grow" ? growth() : S.healthTab === "vaccine" ? vaccines() || needSignal() : visits();
   return `<main>${head}${connection()}${body}</main>`;
 }
-const needSignal = () => (S.online ? loading(3) : blank("cloud", "Menunggu sinyal", "Obat dan ukuran hanya bisa dibuka saat tersambung."));
+const needSignal = () => (S.online ? loading(3) : blank("cloud", "Menunggu sinyal", "Bagian ini hanya bisa dibuka saat tersambung."));
 
 function medSchedule(m) {
   if (m.mode === "interval" && m.interval_minutes) return `Tiap ${duration(m.interval_minutes)}`;
@@ -209,7 +219,7 @@ function growth() {
   const g = S.growth;
   if (!g) return needSignal();
   const series = [["weight_g", "Berat", "kg", (v) => v / 1000], ["length_cm", "Panjang", "cm", (v) => v], ["head_cm", "Lingkar kepala", "cm", (v) => v]];
-  const cards = series.map(([key, title, unit, conv]) => {
+  const cards = whoCards(S.who) ?? series.map(([key, title, unit, conv]) => {
     const pts = g.measurements.filter((m) => m[key] != null).map((m) => ({ date: m.date, value: conv(m[key]) }));
     if (key === "weight_g" && g.birth_weight_g && g.birth_date && !pts.some((p) => p.date === g.birth_date)) pts.unshift({ date: g.birth_date, value: g.birth_weight_g / 1000 });
     if (!pts.length) return "";
@@ -218,8 +228,8 @@ function growth() {
   }).join("");
   const add = `<button class="btn main wide" data-act="open-measure">${icon("plus")}Tambah ukuran</button>`;
   const rows = [...g.measurements].reverse().map((m) => `<button class="row t-diaper" data-act="open-measure" data-id="${m.id}"><span class="dot">${icon("ruler")}</span><span class="row-main"><b>${[m.weight_g && `${num(m.weight_g / 1000, 2)} kg`, m.length_cm && `${num(m.length_cm)} cm`, m.head_cm && `kepala ${num(m.head_cm)} cm`].filter(Boolean).join(" · ")}</b><small>${m.at_birth ? "Saat lahir" : `dicatat ${esc(m.by)}`}</small></span><span class="row-side"><small>${dateShort(m.date)}</small></span></button>`).join("");
-  return (cards ? add + cards : `<section class="card">${blank("ruler", "Belum ada ukuran", "Catat berat, panjang, atau lingkar kepala setelah menimbang.", add)}</section>`) + (rows ? `<section class="card list"><h2>Semua ukuran</h2>${rows}</section>` : "") +
-    '<p class="hint">Angka apa adanya, tanpa penilaian. Bandingkan dengan grafik Buku KIA bersama bidan atau dokter.</p>';
+  return whoNotes(S.who) + (cards ? add + cards : `<section class="card">${blank("ruler", "Belum ada ukuran", "Catat berat, panjang, atau lingkar kepala setelah menimbang.", add)}</section>`) + (rows ? `<section class="card list"><h2>Semua ukuran</h2>${rows}</section>` : "") +
+    whoFoot(S.who);
 }
 
 function visits() {
@@ -246,8 +256,9 @@ export function more(theme) {
   return `<main><header class="page"><h1>Lainnya</h1></header>${connection()}
     <section class="card list">${act("who", "user", S.me ? esc(S.me.name) : "Pilih nama", "Pencatat di HP ini")}${link("#/family", "health", "Keluarga", "Profil bayi, kontak darurat, pengasuh")}</section>
     <section class="card list">${link("#/danger", "alert", "Tanda bahaya", "Kapan harus ke IGD, bisa dibuka tanpa sinyal")}</section>
-    <section class="card list">${link("#/photos", "photo", "Album", "Foto dan video asli di Google Drive")}${link("#/ask", "chat", "Asisten", "Tanya, catat lewat cerita, baca foto")}
-      ${link("#/summary", "note", "Ringkasan untuk dokter", "7 hari terakhir, siap cetak")}${act("export", "file", "Unduh data", "30 hari terakhir, format CSV")}</section>
+    <section class="card list">${link("#/ask", "chat", "Asisten", "Tanya, catat lewat cerita, baca foto")}${link("#/photos", "photo", "Album", "Foto dan video asli di Google Drive")}${link("#/stock", "pump", "Stok ASI perah", "Wadah tertua dipakai dulu")}
+      ${link("#/summary", "note", "Ringkasan untuk dokter", "7 hari terakhir, bisa dibagikan sebagai PDF")}${act("export", "file", "Unduh data", "30 hari terakhir, format CSV")}</section>
+    <section class="card list">${link("#/auto", "bolt", "Otomatis", "Tebakan, ringkasan pagi, dan pengingat di aplikasi")}</section>
     <section class="card"><h2>Tampilan</h2><div class="chips">${THEMES.map(([k, label]) => `<button class="chip" aria-pressed="${k === theme}" data-act="theme" data-value="${k}">${label}</button>`).join("")}</div></section>
     ${standalone ? "" : `<section class="card"><h2>Pasang di layar utama</h2>${S.install ? `<button class="btn main" data-act="install">${icon("phone")}Pasang aplikasi</button>` : "<p>iPhone: buka di Safari, ketuk Bagikan, lalu <b>Tambah ke Layar Utama</b>. Android: menu browser, lalu <b>Instal aplikasi</b>.</p>"}</section>`}
     <section class="card list">${act("open-pin", "key", "Ganti PIN", "Perlu PIN lama")}${act("logout", "phone", "Keluar dari HP ini", "Data di HP ini dihapus")}${act("revoke", "alert", "Keluarkan semua HP", "Bila ada HP yang hilang")}</section>
@@ -256,10 +267,10 @@ export function more(theme) {
 
 const back = (title, to = "more") => `<header class="page back"><a class="round" href="#/${to}" aria-label="Kembali">${icon("left")}</a><h1>${title}</h1></header>`;
 
-export function summary() {
-  const text = S.summary;
-  return `<main class="print">${back("Ringkasan untuk dokter")}${connection()}${text ? `<section class="card pre">${esc(text)}</section><div class="btns"><button class="btn main" data-act="print">Cetak</button>${navigator.share ? '<button class="btn" data-act="share">Bagikan</button>' : ""}</div>` : needSignal()}</main>`;
-}
+export const summary = () => reportPage(back("Ringkasan untuk dokter") + connection()) || `<main>${back("Ringkasan untuk dokter")}${connection()}${needSignal()}</main>`;
+export const timer = timerPage;
+export const stock = () => (S.stock || S.online ? stockPage(back("Stok ASI perah", "home") + connection()) : `<main>${back("Stok ASI perah", "home")}${connection()}${needSignal()}</main>`);
+export const auto = () => autoPage(back("Otomatis") + connection());
 
 export function family() {
   const f = S.family;
@@ -343,13 +354,10 @@ export function recap() {
 
 export function ask() {
   const presets = [["today", "Ringkasan hari ini"], ["pattern", "Pola 7 hari"], ["doctor", "Pertanyaan untuk dokter"]];
-  const label = { busy: "Asisten AI sedang sibuk. Ini ringkasan dari catatan keluarga.", off: "Asisten AI belum aktif. Ini ringkasan dari catatan keluarga.", local: "Dari catatan, tanpa AI", timeout: "AI terlalu lama menjawab. Ini ringkasan dari catatan.", emergency: "Tanda bahaya", ai: "Jawaban AI, bukan diagnosis" };
+  const busy = S.chat.some((m) => m.status === "running");
   return `<main class="ask">${back("Asisten")}${connection()}
-    <div class="chips">${presets.map(([k, t]) => `<button class="chip" data-act="ask-preset" data-value="${k}" ${S.asking ? "disabled" : ""}>${t}</button>`).join("")}</div>
-    <div class="talk" aria-live="polite">${S.chat.length ? "" : `<div class="say">Halo! Ceritakan yang baru terjadi, misalnya "tadi jam 9 ganti popok pipis", tanyakan pola hari ini, atau lampirkan foto. Tidak ada yang tersimpan sebelum Anda menekan Simpan.</div>`}
-    ${S.chat.map((m, i) => `<div class="say ${m.mine ? "mine" : m.source || ""}">${m.source && label[m.source] ? `<small>${label[m.source]}</small>` : ""}${esc(m.text)}${
-      m.draft ? `<div class="btns"><button class="btn main" data-act="draft-save" data-id="${i}" ${m.draft.busy ? "disabled" : ""}>${m.draft.busy ? "Menyimpan…" : esc(m.draft.label)}</button><button class="btn" data-act="draft-drop" data-id="${i}" ${m.draft.busy ? "disabled" : ""}>Abaikan</button></div>` : ""
-    }${m.done ? `<small class="done">${m.done}</small>` : ""}${m.go === "meds" ? '<div class="btns"><a class="btn" href="#/health" data-act="to-meds">Buka menu Obat</a></div>' : ""}</div>`).join("")}
-    ${S.asking ? '<div class="say wait">Membaca catatan…</div>' : ""}</div>
-    <form class="askbar" data-form="ask"><label class="round attach" aria-label="Lampirkan foto">${icon("photo")}<input type="file" accept="image/*" data-pick="photo"></label><input name="q" aria-label="Pesan untuk asisten" placeholder="Tulis atau dikte pesan" maxlength="1000" autocomplete="off"><button class="btn main" ${S.asking ? "disabled" : ""}>Kirim</button></form></main>`;
+    <div class="chips">${presets.map(([k, t]) => `<button class="chip" data-act="ask-preset" data-value="${k}" ${busy ? "disabled" : ""}>${t}</button>`).join("")}</div>
+    <div class="talk" aria-live="polite">${S.chat.length ? thread() : `<div class="say">Ceritakan yang baru terjadi, misalnya "asip 60 ml jam 9, ganti popok pipis". Menyusui, botol, pompa, popok, dan tidur langsung tersimpan dan bisa diurungkan. Obat, suhu, dan ukuran selalu menunggu Anda menekan Simpan.</div>`}</div>
+    ${S.chat.some((m) => m.status === "done") && !busy ? '<button class="link center" data-act="chat-clear">Hapus obrolan ini</button>' : ""}
+    <form class="askbar" data-form="ask"><label class="round attach" aria-label="Lampirkan foto">${icon("photo")}<input type="file" accept="image/*" data-pick="photo"></label><input name="q" aria-label="Pesan untuk asisten" placeholder="Tulis pesan" maxlength="800" autocomplete="off" enterkeyhint="send"><button class="round main" aria-label="Kirim">${icon("send")}</button></form></main>`;
 }

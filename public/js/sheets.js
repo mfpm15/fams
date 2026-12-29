@@ -1,6 +1,7 @@
 // Lembar bawah: semua tombol berada di jangkauan ibu jari, simpan selalu di paling bawah.
 import { clock, dateShort, describe, duration, hm, lastTimeAt, minuteOfDay, num, SIDES, weightGrams, weightHint, whenLabel } from "./format.js";
 import { T } from "./health-texts.js";
+import { answer } from "./chat.js";
 import { icon } from "./icons.js";
 import { S, now, readJson, writeJson } from "./state.js";
 import { esc, helpBox, sources, tickText } from "./ui.js";
@@ -36,8 +37,8 @@ function draw() {
 
 function defaults(name) {
   const t = now();
-  if (name === "bottle") return { milk: "ASIP", ml: 60, ...readJson("fams.bottle", {}) };
-  if (name === "pump") return { ml: readJson("fams.pump", 80), minutes: null };
+  if (name === "bottle") return { milk: "ASIP", ml: 60, ...readJson("fams.bottle", {}), from_stock: S.home?.auto?.stock !== false };
+  if (name === "pump") return { ml: readJson("fams.pump", 80), minutes: null, stock: readJson("fams.stock", "") };
   if (name === "breast") return { side: S.home?.breastfeed?.next_side || "left", minutes: 15 };
   if (name === "temperature") return { temp: 36.7, site: "ketiak" };
   if (name === "sleep" || name === "cry") return { start: hm(minuteOfDay(t, S.tz) - (name === "sleep" ? 60 : 10)), end: hm(minuteOfDay(t, S.tz)) };
@@ -138,12 +139,14 @@ const SHEETS = {
   },
 
   bottle() {
+    const s = S.home?.stock;
+    const stock = F.milk === "ASIP" && s?.ml ? `<label class="check"><input type="checkbox" name="from_stock" ${F.from_stock ? "checked" : ""}><span>Ambil dari stok (${num(s.ml)} ml), yang tertua dulu</span></label>` : "";
     return `${title("Botol", "bottle")}${chips("milk", [["ASIP", "ASIP"], ["Formula", "Formula"], ["Campuran", "Campuran"]])}
-      <h3>Yang benar-benar diminum</h3>${stepper("ml", "ml", 5, 20)}${when()}${saveBtn(`Simpan ${num(F.ml)} ml`)}`;
+      <h3>Yang benar-benar diminum</h3>${stepper("ml", "ml", 5, 20)}${stock}${when()}${saveBtn(`Simpan ${num(F.ml)} ml`)}`;
   },
 
   pump() {
-    return `${title("Pompa ASI", "pump")}<h3>Hasil</h3>${stepper("ml", "ml", 5, 20)}<h3>Durasi (boleh kosong)</h3>${chips("minutes", [[10, "10m"], [15, "15m"], [20, "20m"], [30, "30m"]])}${when()}${saveBtn(`Simpan ${num(F.ml)} ml`)}`;
+    return `${title("Pompa ASI", "pump")}<h3>Hasil</h3>${stepper("ml", "ml", 5, 20)}<h3>Durasi (boleh kosong)</h3>${chips("minutes", [[10, "10m"], [15, "15m"], [20, "20m"], [30, "30m"]])}<h3>Masukkan ke stok</h3>${chips("stock", [["", "Tidak"], ["ruang", "Suhu ruang"], ["kulkas", "Kulkas"], ["freezer", "Freezer"]])}${when()}${saveBtn(`Simpan ${num(F.ml)} ml`)}`;
   },
 
   diaper() {
@@ -162,6 +165,12 @@ const SHEETS = {
 
   temperature() {
     return `${title("Suhu", "temp")}${stepper("temp", "°C", 0.1, 0.5)}${chips("site", [["ketiak", "Ketiak"], ["telinga", "Telinga"], ["dahi", "Dahi"], ["rektal", "Rektal"]])}${when()}${saveBtn(`Simpan ${num(F.temp)} °C`)}`;
+  },
+
+  /** Jawaban untuk kalimat dari Beranda: draf yang perlu dicek, atau teks pendek. */
+  reply() {
+    const m = S.chat.find((x) => x.id === F.id);
+    return `${title(m?.draft ? "Benar begini?" : "Asisten", "chat", "note")}<div class="talk in">${m ? answer(m) : ""}</div><a class="btn wide" href="#/ask">Buka Asisten</a>`;
   },
 
   alert() {
@@ -317,11 +326,12 @@ export function buildEntry() {
   if (F.name === "breast") return { kind: "breast", at: at - F.minutes * 60, data: { minutes: F.minutes, side: F.side } };
   if (F.name === "bottle") {
     writeJson("fams.bottle", { ml: F.ml, milk: F.milk });
-    return { kind: "bottle", at, data: { milk: F.milk, ml: F.ml } };
+    return { kind: "bottle", at, data: { milk: F.milk, ml: F.ml, ...(F.milk === "ASIP" && F.from_stock && S.home?.stock?.ml ? { from_stock: true } : {}) } };
   }
   if (F.name === "pump") {
     writeJson("fams.pump", F.ml);
-    return { kind: "pump", at, data: F.minutes ? { ml: F.ml, minutes: F.minutes } : { ml: F.ml } };
+    writeJson("fams.stock", F.stock);
+    return { kind: "pump", at, data: { ml: F.ml, ...(F.minutes ? { minutes: F.minutes } : {}), ...(F.stock ? { stock: F.stock } : {}) } };
   }
   return { kind: "temperature", at, data: { temp: F.temp.toFixed(1), site: F.site } };
 }

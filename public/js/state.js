@@ -1,5 +1,6 @@
 // Keadaan aplikasi. Yang disimpan di HP hanya: nama pencatat, antrean, tema, pilihan terakhir, serta tanggal
-// lahir dan kontak darurat supaya tanda bahaya tetap bisa dinilai tanpa sinyal. Semua dihapus saat keluar.
+// lahir dan kontak darurat supaya tanda bahaya tetap bisa dinilai tanpa sinyal, dan ringkasan terakhir Beranda
+// (bisa dimatikan). Semua dihapus saat keluar.
 import { call, newId, post } from "./api.js";
 import { createQueue } from "./queue.js";
 import { browserStore, createUploads, typeOf } from "./uploads.js";
@@ -11,7 +12,7 @@ export const S = {
   home: null, homeAt: 0,
   logTab: "day", date: null, days: {}, history: null,
   healthTab: "med", meds: null, growth: null, medlog: null, family: null,
-  album: null, albumQuery: "", recap: null, summary: "", chat: [], asking: false,
+  album: null, albumQuery: "", recap: null, report: null, chat: [], stock: null, vaccines: null, who: null, weight: null, awake: false,
   error: "", install: null, update: null,
 };
 
@@ -83,6 +84,17 @@ export const uploads = createUploads({
   },
 });
 
+/** Ringkasan terakhir untuk dibuka tanpa sinyal: hanya jam, jumlah, dan sisi. Tanpa nama, catatan, atau obat. */
+export function keepHome(home) {
+  if (!readJson("fams.keep", true)) return storage.removeItem("fams.home");
+  const slim = (e) => e && { at: e.at, end_at: e.end_at, ml: e.ml, subtype: e.subtype, side: e.side, next_side: e.next_side };
+  return writeJson("fams.home", { server_now: home.server_now, today: home.today, breastfeed: slim(home.breastfeed), bottle: slim(home.bottle), pump: slim(home.pump), totals: home.totals });
+}
+export function savedHome() {
+  const h = readJson("fams.home");
+  return h && { ...h, saved: true, baby: { name: "", age: null }, timers: [], resumable: [], recent: [], cards: [], next: [], stock: null, auto: null };
+}
+
 /** Hapus semua jejak keluarga dari HP ini. Tema dibiarkan karena bukan data keluarga. */
 export function forgetEverything() {
   uploads.clear();
@@ -90,6 +102,6 @@ export function forgetEverything() {
     if (k?.startsWith("fams.") && k !== "fams.theme") storage.removeItem(k);
   }
   Object.assign(S, {
-    me: null, birth: null, contacts: "", caregivers: [], home: null, homeAt: 0, days: {}, history: null, meds: null, growth: null, medlog: null, family: null, album: null, albumQuery: "", recap: null, summary: "", chat: [],
+    me: null, birth: null, contacts: "", caregivers: [], home: null, homeAt: 0, days: {}, history: null, meds: null, growth: null, medlog: null, family: null, album: null, albumQuery: "", recap: null, report: null, chat: [], stock: null, vaccines: null, who: null, weight: null,
   });
 }

@@ -1,27 +1,42 @@
 // Titik masuk: alur masuk, pengambilan data, dan semua ketukan.
 import { call, download, newId, post, setCsrf } from "./api.js";
-import { clock, describe, shiftDay, weightHint } from "./format.js";
+import { typeOf } from "./uploads.js";
+import { bigTimer, keepAwake } from "./care.js";
+import * as chat from "./chat.js";
+import { clock, describe, shiftDay, toLocalInput, weightHint } from "./format.js";
 import * as fill from "./forms.js";
 import { T } from "./health-texts.js";
 import { icon } from "./icons.js";
 import * as sheet from "./sheets.js";
-import { forgetEverything, now, onArchived, onDelivered, onPaint, queue, readJson, repaint, S, storage, syncClock, thumbWith, uploads, writeJson } from "./state.js";
+import { forgetEverything, keepHome, now, onArchived, onDelivered, onPaint, queue, readJson, repaint, S, savedHome, storage, syncClock, thumbWith, uploads, writeJson } from "./state.js";
 import { contactsLine, offlineTemperatureAlert } from "./temperature.js";
 import { localEvent, refreshClocks } from "./ui.js";
 import * as views from "./views.js";
 
 const $ = (id) => document.getElementById(id);
-const PAGES = ["home", "log", "health", "more", "photos", "ask", "summary", "recap", "danger", "family", "medlog"];
+const PAGES = ["home", "log", "health", "more", "photos", "ask", "summary", "recap", "danger", "family", "medlog", "timer", "stock", "auto"];
 const page = () => PAGES.find((p) => location.hash.split("?")[0] === `#/${p}`) || "home";
 const theme = () => storage.getItem("fams.theme") || "auto";
 
 // --- Gambar ---
 
 let shown = "";
+let pressing = false;
+/** Penyegaran di tengah ketukan mengganti tombolnya dan ketukan itu hilang. Gambar ulang menunggu jari diangkat. */
+document.addEventListener("pointerdown", () => (pressing = true), true);
+for (const done of ["pointerup", "pointercancel"]) {
+  document.addEventListener(done, () => setTimeout(() => {
+    pressing = false;
+    repaint();
+  }, 80), true);
+}
 function render() {
+  if (pressing && !render.force) return;
   const gate = { login: views.login, who: views.who, away: views.away }[S.phase];
   const p = page();
-  $("nav").hidden = Boolean(gate) || S.phase === "boot";
+  $("nav").hidden = Boolean(gate) || S.phase === "boot" || p === "timer";
+  document.body.classList.toggle("on-timer", !gate && p === "timer");
+  keepAwake(!gate && p === "timer" && Boolean(bigTimer()));
   let html = "";
   if (gate) html = gate();
   else if (S.phase === "ready") html = p === "more" ? views.more(theme()) : views[p]();
@@ -32,7 +47,11 @@ function render() {
   const focus = document.activeElement?.dataset?.act ? [document.activeElement.dataset.act, document.activeElement.dataset.id || document.activeElement.dataset.value || ""] : null;
   if (render.last !== html) $("app").innerHTML = render.last = html;
   if (!gate) $("nav").innerHTML = views.nav(p);
-  if (shown !== S.phase + p) window.scrollTo(0, 0);
+  if (shown !== S.phase + p) {
+    window.scrollTo(0, 0);
+    $("app").classList.remove("enter");
+    requestAnimationFrame(() => $("app").classList.add("enter")); // hanya saat pindah halaman, bukan tiap penyegaran
+  }
   else if (focus) [...$("app").querySelectorAll(`[data-act="${focus[0]}"]`)].find((x) => (x.dataset.id || x.dataset.value || "") === focus[1])?.focus({ preventScroll: true });
   shown = S.phase + p;
 }
@@ -113,6 +132,8 @@ async function loadHome() {
   S.home = await get("/api/home");
   S.homeAt = Date.now();
   S.date ||= S.home.today;
+  S.weight = S.home.weight_g;
+  keepHome(S.home);
 }
 async function loadPage() {
   const p = page();
@@ -126,7 +147,9 @@ async function loadPage() {
   } else if (p === "health" && S.healthTab === "med") {
     if (!S.home) await loadHome();
     S.meds = await get("/api/meds");
-  } else if (p === "health") {
+  } else if (p === "health" && S.healthTab === "vaccine") S.vaccines = await get("/api/vaccines");
+  else if (p === "health") {
+    if (S.healthTab === "grow") S.who = await get("/api/growth/who");
     S.growth = await get("/api/growth");
     S.weight = S.growth.measurements.filter((m) => m.weight_g).at(-1)?.weight_g || S.growth.birth_weight_g;
   }
@@ -138,7 +161,10 @@ async function loadPage() {
     S.medlog = { id, ...(await get(`/api/meds/${Number(id)}/history`)) };
   } else if (p === "photos") S.album = await get(`/api/memories?q=${encodeURIComponent(S.albumQuery)}`);
   else if (p === "recap" && !S.recap?.dirty) S.recap = await get(`/api/recap?month=${S.recap?.month || S.home?.today.slice(0, 7) || ""}`);
-  else if (p === "summary") S.summary = (await get("/api/summary")).text;
+  else if (p === "summary") S.report = await get("/api/report");
+  else if (p === "stock") S.stock = await get("/api/stock");
+  else if (p === "ask") await chat.loadThread();
+  else if (p === "timer" || p === "auto") await loadHome();
 }
 
 let refreshing = null;
@@ -148,6 +174,7 @@ function refresh() {
     try {
       const stop = await queue.flush();
       if (stop) throw stop;
+      await chat.sendWaiting();
       uploads.run();
       await Promise.all([page() === "home" ? loadHome() : null, loadPage()]);
     } catch (e) {
@@ -191,7 +218,10 @@ async function boot() {
   S.contacts = readJson("fams.contacts", "");
   // HP yang sudah dikenal langsung bisa mencatat; sesi diperiksa sambil jalan
   if (S.me) S.phase = "ready";
+  S.home = savedHome();
+  chat.showWaiting();
   repaint();
+  shortcut();
   try {
     await acceptSession(await call("/api/session", { timeout: 8000 }));
   } catch (e) {
@@ -226,11 +256,12 @@ onDelivered((item, reply) => {
 const todayHere = () => new Date(now() * 1000).toLocaleDateString("en-CA", { timeZone: S.tz });
 
 async function record(kind, at, data) {
-  sheet.set({ busy: true, error: "" });
+  if (sheet.isOpen()) sheet.set({ busy: true, error: "" }); // tebakan di Beranda mencatat tanpa lembar
   const done = await queue.submit(kind, data, { occurredAt: at, actor: S.me });
   if (done.state === "refused") {
     queue.remove(done.id);
-    sheet.set({ busy: false, error: done.error });
+    if (sheet.isOpen()) sheet.set({ busy: false, error: done.error });
+    else toast(done.error);
     return;
   }
   navigator.vibrate?.(12);
@@ -340,6 +371,12 @@ const actions = {
     const [min, max] = sheet.LIMITS[field];
     sheet.set({ [field]: Math.min(max, Math.max(min, Math.round((sheet.F[field] + Number(step)) * 10) / 10)) });
   },
+  next: (el) => {
+    const n = S.home.next[Number(el.dataset.id)];
+    if (n.do === "log") return record(n.kind, now(), { ...n.data, ...(n.kind === "bottle" && n.data.milk === "ASIP" && S.home.stock?.ml && S.home.auto.stock ? { from_stock: true } : {}) });
+    el.disabled = true;
+    return command("/api/timer", { kind: n.kind, op: n.op, side: n.side }, "Timer dimulai").then((out) => out && undoStart(n.kind));
+  },
   save: () => {
     let entry;
     try {
@@ -362,8 +399,15 @@ const actions = {
     if (op === "start" && !S.home) return toast("Timer butuh sinyal. Catat jam mulai dan selesainya nanti.");
     el.disabled = true;
     const ref = kind === "tummy" ? { rev: S.home.tummy_rev } : live ? { id: live.id, rev: live.rev } : {};
-    await command("/api/timer", { kind, op, side, ...ref }, (out) => out.message);
+    const out = await command("/api/timer", { kind, op, side, ...ref }, (o) => o.message);
     el.disabled = false;
+    if (!out) return undefined;
+    // Menyusui dan tidur langsung ke layar besar; dari sana satu ketukan untuk ganti sisi atau selesai
+    if (op === "start" && kind === "dbf") {
+      await loadHome().catch(() => {}); // supaya layar besar langsung menunjukkan timer yang benar
+      location.hash = "#/timer?dbf";
+    }
+    if (["finish", "cancel", "unknown"].includes(op) && page() === "timer") location.hash = "#/home";
     return undefined;
   },
   "queue-drop": (el) => queue.remove(el.dataset.id),
@@ -537,18 +581,10 @@ const actions = {
   },
   reboot: boot,
   print: () => window.print(),
-  share: () => navigator.share({ title: "Ringkasan 7 hari", text: S.summary }).catch(() => {}),
   export: async () => {
     try {
       const blob = await (await download("/api/export/csv?period=30d")).blob();
-      const file = new File([blob], `catatan-${S.home?.today || "30-hari"}.csv`, { type: "text/csv" });
-      // iPhone yang aplikasinya terpasang tidak punya tombol unduh; lembar bagikan bisa menyimpan ke Berkas
-      if (matchMedia("(pointer: coarse)").matches && navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file] });
-      else {
-        const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: file.name });
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-      }
+      await giveFile(new File([blob], `catatan-${S.home?.today || "30-hari"}.csv`, { type: "text/csv" }));
     } catch (e) {
       if (e.name !== "AbortError") trouble(e.name === "ApiError" || e.status !== undefined ? e : new Error("Berkas belum bisa disimpan."));
     }
@@ -581,7 +617,7 @@ const actions = {
       return toast("Foto dikirim ke Album");
     }
     const out = await command(entry.path, entry.data, (o) => o.message);
-    if (out) S.chat.push({ text: `Tersimpan: ${out.message}` });
+    if (out) chat.addNote("Foto dibaca", `Tersimpan: ${out.message}`);
     return forceRender();
   },
   "add-files": () => {
@@ -632,34 +668,137 @@ const actions = {
     refreshing = null;
     refresh();
   },
-  "draft-save": async (el) => {
-    const m = S.chat[Number(el.dataset.id)];
-    if (!m?.draft || m.draft.busy) return;
-    m.draft.busy = true;
-    forceRender();
-    m.draft.clientId ??= newId(); // ketukan ulang setelah sinyal putus tidak menyimpan dua kali
+  "ask-preset": (el) => talk(el.textContent, { preset: el.dataset.value }),
+  "chat-undo": async (el) => {
+    el.disabled = true;
     try {
-      const out = await post("/api/assistant/save", { client_id: m.draft.clientId, draft_id: m.draft.id });
-      m.draft = null;
-      m.done = "Tersimpan";
-      S.chat.push({ text: out.message });
-      refreshAgain();
+      await chat.change(el.dataset.id, "undo");
+      toast("Diurungkan");
     } catch (e) {
-      m.draft.busy = false;
-      if (e.status === 409) m.draft = null;
       toast(trouble(e, { quiet: true }));
     }
+    if (F().name === "reply") sheet.set({});
+    refreshAgain();
+  },
+  "chat-save": async (el) => {
+    el.disabled = true;
+    try {
+      const m = await chat.change(el.dataset.id, "save");
+      navigator.vibrate?.(12);
+      if (F().name === "reply") {
+        sheet.close();
+        saidDone(m);
+      }
+    } catch (e) {
+      toast(trouble(e, { quiet: true }));
+      if (e.status === 409) chat.skip(el.dataset.id);
+    }
+    refreshAgain();
+  },
+  "chat-skip": (el) => {
+    chat.skip(el.dataset.id);
+    if (F().name === "reply") sheet.close();
+  },
+  "chat-drop": (el) => chat.dropWaiting(el.dataset.id),
+  "chat-clear": async () => {
+    await change("/api/chat/clear", {});
+    S.chat = [];
     forceRender();
   },
-  "draft-drop": (el) => {
-    const m = S.chat[Number(el.dataset.id)];
-    m.draft = null;
-    m.done = "Tidak disimpan";
-    forceRender();
+  "card-close": (el) => {
+    writeJson("fams.closed", [...readJson("fams.closed", []), el.dataset.id].slice(-40));
+    repaint();
   },
-  "ask-preset": (el) => askAssistant(el.textContent, el.dataset.value),
+  "late-finish": (el) => sheet.open("latefinish", { timer: S.home.timers.find((t) => t.kind === el.dataset.kind), late_end: toLocalInput(now(), S.tz) }),
+  "recap-open": (el) => (S.recap = { month: el.dataset.month }),
+  "open-stock": () => sheet.open("stockform", { s_ml: "", s_at: toLocalInput(now(), S.tz), s_place: "" }),
+  "stock-item": (el) => sheet.open("stockitem", { item: S.stock.items.find((i) => i.id === Number(el.dataset.id)) }),
+  "stock-move": (el) => change(`/api/stock/${sheet.F.item.id}/move`, { rev: sheet.F.item.rev, place: el.dataset.value }),
+  "stock-discard": async () => {
+    const { item } = sheet.F;
+    const out = await command(`/api/stock/${item.id}/discard`, { rev: item.rev });
+    if (out) toast(out.message, { label: "Kembalikan", run: () => change(`/api/stock/${item.id}/restore`, { rev: out.rev }) });
+  },
+  vaccine: (el) => {
+    const dose = S.vaccines.doses.find((d) => d.id === el.dataset.id);
+    sheet.open("vaccine", { dose, given_on: dose.given_on || "", v_where: dose.place, v_product: dose.product });
+  },
+  "vaccine-empty": () => change(`/api/vaccines/${sheet.F.dose.id}`, { rev: sheet.F.dose.rev, given_on: "" }),
+  "auto-toggle": async (el) => {
+    const key = el.dataset.id;
+    const out = await command("/api/auto", { changes: { [key]: !S.home.auto[key] } });
+    if (out) S.home.auto = out.auto;
+    repaint();
+  },
+  "keep-toggle": () => {
+    writeJson("fams.keep", !readJson("fams.keep", true));
+    if (S.home) keepHome(S.home);
+    repaint();
+  },
+  "report-pdf": async (el) => {
+    el.disabled = true;
+    try {
+      const blob = await (await download("/api/report.pdf")).blob();
+      await giveFile(new File([blob], `ringkasan-${S.home?.today || "7-hari"}.pdf`, { type: "application/pdf" }));
+    } catch (e) {
+      if (e.name !== "AbortError") trouble(e.name === "ApiError" || e.status !== undefined ? e : new Error("PDF belum bisa dibuat."));
+    }
+    el.disabled = false;
+  },
 };
 let lastConfirm = null;
+
+/** iPhone yang aplikasinya terpasang tidak punya tombol unduh; lembar bagikan bisa mengirim atau menyimpan ke Berkas. */
+async function giveFile(file) {
+  if (matchMedia("(pointer: coarse)").matches && navigator.canShare?.({ files: [file] })) return navigator.share({ files: [file] });
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(file), download: file.name });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  return undefined;
+}
+
+/** Timer yang baru dimulai dari Beranda bisa langsung dibatalkan. */
+async function undoStart(kind) {
+  await refreshing;
+  toast("Timer dimulai", {
+    run: async () => {
+      await loadHome().catch(() => {});
+      const live = S.home.timers.find((t) => t.kind === kind);
+      if (live) change("/api/timer", { kind, op: "cancel", id: live.id, rev: live.rev });
+    },
+  });
+}
+
+// --- Asisten ---
+
+const saidDone = (m) => toast(`Tersimpan: ${chat.savedLines(m.done || { events: [], timers: [] }).join("; ") || m.saved || "selesai"}`, m.can_undo ? { run: () => actions["chat-undo"]({ dataset: { id: m.id } }) } : undefined);
+
+/** Kirim ke asisten dari mana pun. Di Beranda hasilnya muncul sebagai pesan pendek atau lembar, bukan pindah halaman. */
+async function talk(text, opts = {}) {
+  const here = page();
+  if (here === "ask") requestAnimationFrame(() => window.scrollTo(0, document.body.scrollHeight));
+  let m;
+  try {
+    m = await chat.send(text, { ...opts, onStart: () => here !== "ask" && toast("Asisten sedang menyiapkan. Boleh ditinggal.") });
+  } catch (e) {
+    return toast(trouble(e, { quiet: true }));
+  }
+  if (!m) {
+    S.online = false;
+    repaint();
+    return here === "ask" ? undefined : toast("Tersimpan di HP dengan jam sekarang, menunggu sinyal");
+  }
+  if (m.alert) sheet.open("alert", { text: [m.alert, m.note].filter(Boolean).join("\n\n") });
+  if (m.done) refreshAgain();
+  if (page() === "ask") {
+    requestAnimationFrame(() => document.querySelector(`[data-turn="${m.id}"]`)?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
+    return undefined;
+  }
+  if (m.done) return saidDone(m);
+  // Lembar lain yang sedang dipakai tidak ditimpa
+  if (!sheet.isOpen() && m.text) return sheet.open("reply", { id: m.id });
+  return undefined;
+}
 
 /** Perintah tanpa lembar, dengan pesan dari server. */
 const change = (path, body) => command(path, body, (out) => out.message);
@@ -707,23 +846,6 @@ function openMemory(m) {
   big.src = `/api/memories/${m.id}/view`;
 }
 
-async function askAssistant(text, preset) {
-  if (S.asking) return;
-  if (page() !== "ask") location.hash = "#/ask";
-  S.chat.push({ mine: true, text });
-  S.asking = true;
-  forceRender();
-  try {
-    const out = await post("/api/assistant", preset ? { preset } : { text }, { timeout: 25000 });
-    S.chat.push({ text: out.text, source: out.source, draft: out.draft, go: out.go });
-  } catch (e) {
-    S.chat.push({ text: trouble(e, { quiet: true }) });
-  }
-  S.asking = false;
-  forceRender();
-  requestAnimationFrame(() => document.querySelector(".say:last-child")?.scrollIntoView({ block: "start" }));
-}
-
 /** Salinan kecil untuk AI saja. Berkas asli tidak pernah dikecilkan sebelum masuk arsip. */
 async function smaller(file, MAX, quality) {
   try {
@@ -751,7 +873,24 @@ function pickPhoto(file) {
 }
 
 thumbWith((file) => smaller(file, 480, 0.75));
+/** Hanya bila sakelarnya dihidupkan, hanya foto momen yang belum berjudul. Gagal = dibiarkan tanpa judul. */
+async function nameMoment(item) {
+  const { file, meta, id } = item;
+  if (!S.home?.auto?.photo_titles || meta.title || !["harian", "milestone"].includes(meta.category) || !typeOf(file).startsWith("image/")) return;
+  try {
+    const form = new FormData();
+    form.append("kind", "moment");
+    form.append("photo", await smaller(file, 1568, 0.88), "foto.jpg");
+    const r = await call("/api/photo/read", { method: "POST", form, timeout: 25000 });
+    if (r.form?.type !== "moment" || !r.form.title) return;
+    await post(`/api/memories/${id}/edit`, { client_id: newId(), title: r.form.title, keywords: r.form.keywords.join(", "), category: r.form.category === "milestone" ? "milestone" : meta.category, taken_on: meta.taken_on });
+    if (page() === "photos") refreshAgain();
+  } catch {
+    // foto aslinya sudah aman; judul bisa diisi kapan saja
+  }
+}
 onArchived((item) => {
+  nameMoment(item);
   toast(item.meta.title ? `Tersimpan di Album: ${item.meta.title}` : "Foto asli tersimpan di Album");
   if (page() === "photos") refreshAgain();
 });
@@ -793,7 +932,6 @@ async function usePhoto({ save, read }) {
     };
     if (e.network || e.status === 401) trouble(e, { quiet: true });
   }
-  S.chat.push({ mine: true, text: `Foto dibaca: ${sheet.KINDS[kind][0]}` });
   if (sheet.isOpen()) sheet.set({ ...sheet.startReading(result), name: "reading", busy: false, saveToDrive: later });
   return undefined;
 }
@@ -839,7 +977,16 @@ const forms = {
   },
   ask: (form) => {
     const q = form.q.value.trim();
-    if (q) askAssistant(q);
+    if (!q) return;
+    form.reset();
+    talk(q);
+  },
+  story: (form) => {
+    const q = form.q.value.trim();
+    if (!q) return form.q.focus();
+    form.reset();
+    form.q.blur();
+    return talk(q);
   },
 };
 
@@ -915,14 +1062,24 @@ window.addEventListener("hashchange", () => {
   repaint();
   refreshing = null;
   refresh();
+  shortcut();
 });
+/** Pintasan dari ikon aplikasi: #/home?catat=breast */
+function shortcut() {
+  const kind = new URLSearchParams(location.hash.split("?")[1] || "").get("catat");
+  if (S.phase !== "ready" || !["breast", "bottle", "diaper", "sleep"].includes(kind)) return;
+  history.replaceState(null, "", "#/home");
+  sheet.open(kind);
+}
 window.addEventListener("online", reconnect);
 window.addEventListener("offline", () => {
   S.online = false;
   repaint();
 });
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) reconnect();
+  if (document.hidden) return;
+  reconnect();
+  keepAwake(page() === "timer" && Boolean(bigTimer()));
 });
 setInterval(() => !document.hidden && refreshClocks(), 1000);
 setInterval(() => !document.hidden && reconnect(), 30000);
