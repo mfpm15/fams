@@ -104,8 +104,10 @@ export function home() {
   </div>`;
   const pump = `<button class="card strip t-pump" data-act="open" data-sheet="pump"><span class="dot">${icon("pump")}</span><span><b>Pompa</b>
     <small>${h.pump ? agoText(h.pump.at) : "Belum ada catatan"}</small></span><span class="strip-end"><b>${num(t.pump_ml)} ml</b><small>hari ini</small></span></button>`;
-  const meds = h.unmarked_meds
-    ? `<a class="card strip warn" href="#/health" data-act="to-meds"><span class="dot">${icon("med")}</span><span><b>${h.unmarked_meds} obat belum ditandai</b><small>Jadwalnya sudah lewat</small></span>${icon("right")}</a>` : "";
+  // Satu baris saja, supaya tombol catat tidak terdorong ke bawah
+  const due = [h.ask_meds && `${h.ask_meds} perlu dijawab`, h.unmarked_meds && `${h.unmarked_meds} belum ditandai`].filter(Boolean);
+  const meds = due.length
+    ? `<a class="card strip warn" href="#/health" data-act="to-meds"><span class="dot">${icon("med")}</span><span><b>Obat: ${due.join(", ")}</b><small>${h.ask_meds ? "Alarmnya berhenti sampai dijawab" : "Jadwalnya sudah lewat"}</small></span>${icon("right")}</a>` : "";
   return `<main>${greet}${connection()}${h.timers.map(timerCard).join("")}${h.resumable.map(resumeCard).join("")}${meds}${cards}${five}${pump}
     ${waitingList()}
     <section class="card list"><h2>Terbaru<a class="link" href="#/log">Lihat semua</a></h2>
@@ -167,17 +169,20 @@ function meds() {
   return S.meds.meds.map((m) => {
     const planned = m.planned_at ? whenLabel(m.planned_at, S.tz, today) : "";
     const status = {
-      unmarked: `<p class="med-state late"><b>Jadwal ${planned} belum ditandai</b>${m.next_alarm_at ? `Alarm diulang ${whenLabel(m.next_alarm_at, S.tz, today)}` : "Jadwal berikutnya belum dibuat sampai obat ini ditandai"}</p>`,
+      ask: `<p class="med-state late"><b>Masih diminum atau sudah selesai?</b>Alarmnya berhenti sampai dijawab${m.planned_at ? `. Jadwal terakhir ${planned}` : ""}</p>`,
+      unmarked: `<p class="med-state late"><b>Jadwal ${planned} belum ditandai</b>${m.next_alarm_at ? `Alarm diulang ${whenLabel(m.next_alarm_at, S.tz, today)}` : "Alarm jadwal berikutnya tetap jalan"}</p>`,
       no_schedule: '<p class="med-state late"><b>Tidak ada alarm berikutnya</b>Alarm aktif lagi setelah dosis dicatat</p>',
       upcoming: `<p class="med-state"><b>Berikutnya ${planned}</b></p>`,
       as_needed: "", paused: '<p class="med-state"><b>Sedang dijeda</b>Lanjutkan lewat Telegram</p>',
     }[m.state];
+    const missed = m.missed && m.state !== "ask"
+      ? `<p class="med-state late"><b>${m.missed === 1 ? "Dosis" : `${m.missed} dosis`} sebelumnya belum ditandai</b>Terakhir ${whenLabel(m.missed_last_at, S.tz, today)}${now() - m.missed_last_at < 86400 ? ". Kalau memang diminum, pilih Jam lain" : ""}</p>` : "";
     const facts = [m.dose, m.strength, medSchedule(m), m.meal].filter(Boolean).map(esc).join(" · ");
     const btn = (act, label, cls = "") => `<button class="btn ${cls}" data-act="med" data-id="${m.id}" data-op="${act}">${label}</button>`;
-    const actions = m.state === "paused" ? "" : `<div class="btns">${btn("taken", `${icon("check")}Sudah diminum`, m.state === "upcoming" ? "" : "main")}${btn("other", "Jam lain")}
+    const actions = m.state === "paused" ? "" : m.state === "ask" ? `<div class="btns">${btn("yes", "Masih diminum", "main")}${btn("no", "Sudah selesai")}</div>` : `<div class="btns">${btn("taken", `${icon("check")}Sudah diminum`, m.state === "upcoming" ? "" : "main")}${btn("other", "Jam lain")}
       ${m.state === "unmarked" ? btn("snooze", "Tunda") + btn("skip", "Belum diminum") : ""}</div>`;
     return `<section class="card med ${m.state}"><span class="who ${m.recipient_type === "baby" ? "baby" : ""}">${esc(m.recipient)}</span><h2>${esc(m.name)}</h2>
-      <p class="facts">${facts}</p>${m.note ? `<p class="facts">${esc(m.note)}</p>` : ""}${status}
+      <p class="facts">${facts}</p>${m.note ? `<p class="facts">${esc(m.note)}</p>` : ""}${status}${missed}
       <p class="facts">${m.last_at ? `Terakhir ${whenLabel(m.last_at, S.tz, today)} oleh ${esc(m.last_by)}` : "Belum pernah dicatat"}</p>${actions}</section>`;
   }).join("") + '<p class="hint">Dosis terlewat? Jangan digandakan. Ikuti etiket atau tanyakan dokter dan apoteker.</p>';
 }

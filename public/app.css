@@ -253,7 +253,7 @@ input ~ select, select[name] { appearance: auto; -webkit-appearance: auto; }
 .file:focus-within { outline: 3px solid var(--night); outline-offset: 2px; }
 [data-form="photo"] .btn { width: 100%; margin-top: .75rem; }
 
-.ask { padding-bottom: calc(11rem + var(--safe-b)); }
+main.ask { padding-bottom: calc(11rem + var(--safe-b)); }
 .talk { display: grid; gap: .625rem; }
 .say { background: var(--card); border-radius: 20px 20px 20px 6px; padding: .75rem 1rem; white-space: pre-wrap; overflow-wrap: anywhere; scroll-margin-top: 1rem; }
 .say small { display: block; margin-bottom: .25rem; }

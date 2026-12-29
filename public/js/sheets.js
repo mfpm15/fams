@@ -144,7 +144,7 @@ const SHEETS = {
   skip() {
     const m = F.med;
     return `${title("Belum diminum", "med")}<p>Tandai jadwal ${esc(m.name)} ini sebagai belum diminum?</p>
-      <p>${m.mode === "interval" ? "Alarm berikutnya baru aktif lagi setelah dosis dicatat." : "Alarm jam berikutnya tetap berjalan."} Jangan menggandakan dosis; tanyakan dokter atau apoteker.</p>${saveBtn("Tandai belum diminum", "med-skip")}`;
+      <p>Alarm jadwal berikutnya tetap jalan. Jangan menggandakan dosis; ikuti etiket atau tanyakan dokter dan apoteker.</p>${saveBtn("Tandai belum diminum", "med-skip")}`;
   },
 
   confirm: () => `${title(F.heading)}<p>${esc(F.text)}</p>${problem()}<div class="btns"><button class="btn" data-act="close">Batal</button><button class="btn danger" data-act="${F.go}" ${F.busy ? "disabled" : ""}>${F.label}</button></div>`,

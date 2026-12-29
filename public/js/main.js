@@ -364,7 +364,9 @@ const actions = {
     const med = findMed(el.dataset.id);
     if (!med) return;
     const op = el.dataset.op;
-    if (op === "taken" && med.recipient_type !== "baby") {
+    if (op === "yes") command(`/api/meds/${med.id}/still`, { ...medRef(med), yes: true }, (out) => (out.next_at ? "Alarm jalan lagi" : "Tanggal selesainya sudah lewat, perbarui di Telegram"));
+    else if (op === "no") sheet.open("confirm", { med, heading: "Obat sudah selesai?", text: `${med.name} ditutup dan tidak punya alarm lagi.`, go: "med-finished", label: "Ya, selesai" });
+    else if (op === "taken" && med.recipient_type !== "baby") {
       command(`/api/meds/${med.id}/taken`, { ...medRef(med), occurred_at: now() }, "Dosis dicatat").then((out) => {
         // Ada catatan yang baru: minta kepastian lewat lembar
         if (!out && !sheet.isOpen() && S.online && S.phase === "ready" && lastConfirm) sheet.open("taken", { med, ...lastConfirm });
@@ -380,6 +382,7 @@ const actions = {
     return command(`/api/meds/${med.id}/taken`, { ...medRef(med), occurred_at: at, confirmed }, "Dosis dicatat");
   },
   "med-snooze": (el) => command(`/api/meds/${sheet.F.med.id}/snooze`, { ...medRef(sheet.F.med), minutes: Number(el.dataset.value) }, "Alarm ditunda"),
+  "med-finished": () => command(`/api/meds/${sheet.F.med.id}/still`, { ...medRef(sheet.F.med), yes: false }, "Obat ditutup"),
   "med-skip": () => command(`/api/meds/${sheet.F.med.id}/skip`, medRef(sheet.F.med), "Ditandai belum diminum"),
   "log-tab": (el) => {
     S.logTab = el.dataset.value;
