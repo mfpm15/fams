@@ -29,7 +29,7 @@ function waitingList() {
 
 export function login() {
   return `<main class="gate">
-    <div class="gate-art">${windowScene(partOfDay(minuteOfDay(now(), S.tz)))}</div>
+    <div class="gate-art sky-card-${partOfDay(minuteOfDay(now(), S.tz))}">${windowScene(partOfDay(minuteOfDay(now(), S.tz)))}</div>
     <form class="card" data-form="login">
       <h1>Masuk</h1>
       <p>Pakai PIN keluarga yang sama dengan dashboard lama.</p>
@@ -42,7 +42,7 @@ export function login() {
 }
 
 export function who() {
-  return `<main class="gate"><div class="gate-art">${windowScene(partOfDay(minuteOfDay(now(), S.tz)))}</div>
+  return `<main class="gate"><div class="gate-art sky-card-${partOfDay(minuteOfDay(now(), S.tz))}">${windowScene(partOfDay(minuteOfDay(now(), S.tz)))}</div>
     <section class="card"><h1>Siapa yang memakai HP ini?</h1>
     <p>Nama ini ditulis di setiap catatan. Bisa diganti kapan saja di Lainnya.</p>
     ${S.caregivers.map((c) => `<button class="btn big" data-act="identity" data-id="${c.id}">${icon("user")}${esc(c.name)}</button>`).join("")}
