@@ -402,6 +402,7 @@ const actions = {
     const out = await command("/api/timer", { kind, op, side, ...ref }, (o) => o.message);
     el.disabled = false;
     if (!out) return undefined;
+    if (S.home && out.timers) Object.assign(S.home, { timers: out.timers, resumable: out.resumable, tummy_rev: out.tummy_rev });
     // Menyusui dan tidur langsung ke layar besar; dari sana satu ketukan untuk ganti sisi atau selesai
     if (op === "start" && kind === "dbf") {
       await loadHome().catch(() => {}); // supaya layar besar langsung menunjukkan timer yang benar
