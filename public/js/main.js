@@ -1,8 +1,8 @@
 // Titik masuk: alur masuk, pengambilan data, dan semua ketukan.
 import { call, newId, post, setCsrf } from "./api.js";
-import { shiftDay } from "./format.js";
+import { clock, shiftDay } from "./format.js";
 import * as sheet from "./sheets.js";
-import { forgetEverything, now, onPaint, queue, readJson, repaint, S, storage, syncClock, writeJson } from "./state.js";
+import { forgetEverything, now, onDelivered, onPaint, queue, readJson, repaint, S, storage, syncClock, writeJson } from "./state.js";
 import { refreshClocks } from "./ui.js";
 import * as views from "./views.js";
 
@@ -159,8 +159,11 @@ async function boot() {
   S.me = readJson("fams.me");
   S.tz = readJson("fams.tz", S.tz);
   S.skew = readJson("fams.skew", 0);
+  // HP yang sudah dikenal langsung bisa mencatat; sesi diperiksa sambil jalan
+  if (S.me) S.phase = "ready";
+  repaint();
   try {
-    await acceptSession(await call("/api/session"));
+    await acceptSession(await call("/api/session", { timeout: 8000 }));
   } catch (e) {
     if (e.status === 401) S.phase = "login";
     else {
@@ -184,6 +187,11 @@ async function reconnect() {
 }
 
 // --- Simpan ---
+
+// Tanda bahaya tidak boleh hilang hanya karena catatannya terlambat terkirim
+onDelivered((item, reply) => {
+  if (reply.red_flag && reply.alert) sheet.open("alert", { text: `Catatan pukul ${clock(item.occurred_at, S.tz)} baru terkirim.\n\n${reply.alert}` });
+});
 
 const LOCAL_TEMP_NOTE =
   "Suhu tersimpan di HP, tetapi penilaian tanda bahaya baru berjalan saat tersambung.\n\nJangan menunggu aplikasi: suhu 38 °C atau lebih, atau di bawah 36,5 °C pada bayi baru lahir, perlu segera dibicarakan dengan bidan, dokter, atau IGD.";

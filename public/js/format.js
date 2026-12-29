@@ -71,12 +71,12 @@ export function dateShort(iso) {
   return dtf("UTC", { day: "numeric", month: "short" }).format(new Date(noon(iso) * 1000));
 }
 
-/** Tanggal + jam singkat untuk jadwal: "Hari ini 11:00", "17 Des 11:00". */
+/** Tanggal + jam singkat di tengah kalimat: "hari ini 11:00", "Kam, 17 Des 11:00". */
 export function whenLabel(ts, tz, today) {
   const p = parts(ts, tz, { year: "numeric", month: "2-digit", day: "2-digit" });
   const iso = `${p.year}-${p.month}-${p.day}`;
-  const name = iso === shiftDay(today, 1) ? "Besok" : dayName(iso, today);
-  return `${name} ${clock(ts, tz)}`;
+  const name = iso === shiftDay(today, 1) ? "besok" : dayName(iso, today);
+  return `${/^(Hari ini|Kemarin)$/.test(name) ? name.toLowerCase() : name} ${clock(ts, tz)}`;
 }
 
 export function age(a) {

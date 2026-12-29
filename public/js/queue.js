@@ -14,8 +14,9 @@ export function classify(error) {
   return "refused";
 }
 
-export function createQueue({ storage, send, uuid, now, onChange = () => {} }) {
+export function createQueue({ storage, send, uuid, now, onChange = () => {}, onDelivered = () => {} }) {
   let running = null;
+  const awaited = new Set(); // catatan yang hasilnya ditunggu layar
   const results = new Map();
 
   function keys() {
@@ -73,8 +74,9 @@ export function createQueue({ storage, send, uuid, now, onChange = () => {} }) {
       }
       const outcome = classify(error);
       if (outcome === "sent") {
-        results.set(item.id, reply);
         remove(item.id);
+        if (awaited.has(item.id)) results.set(item.id, reply);
+        else onDelivered(item, reply);
       } else if (outcome === "later") {
         stop = error;
         break;
@@ -95,9 +97,11 @@ export function createQueue({ storage, send, uuid, now, onChange = () => {} }) {
   /** Tambahkan lalu kirim; menunggu nasib catatan ini saja. */
   async function submit(kind, data, opts) {
     const item = add(kind, data, opts);
+    awaited.add(item.id);
     await flush();
     // Putaran yang sudah berjalan mungkin dimulai sebelum catatan ini ada
     if (storage.getItem(PREFIX + item.id) !== null && !list().find((i) => i.id === item.id)?.error) await flush();
+    awaited.delete(item.id);
     if (results.has(item.id)) {
       const reply = results.get(item.id);
       results.delete(item.id);

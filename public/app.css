@@ -72,6 +72,8 @@ code { font-family: ui-monospace, monospace; font-size: .85em; background: var(-
 main { max-width: 34rem; margin: 0 auto; padding: calc(env(safe-area-inset-top, 0px) + .75rem) 1rem calc(7rem + var(--safe-b)); display: grid; gap: .75rem; align-content: start; }
 main > * { min-width: 0; }
 .card { background: var(--card); border-radius: 22px; padding: 1rem; box-shadow: var(--shadow); display: block; width: 100%; }
+.card > h2:not(:only-child) { margin-bottom: .625rem; }
+.last > h2, .list > h2, .med > h2, .grow > h2 { margin-bottom: 0; }
 .page { display: grid; gap: .875rem; padding: .5rem .25rem .25rem; }
 .page.back { grid-template-columns: auto 1fr; align-items: center; }
 .hint { font-size: .875rem; color: var(--muted); padding: 0 .25rem; }
@@ -112,7 +114,7 @@ main > * { min-width: 0; }
 /* Beranda */
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
 .last { display: grid; align-content: start; gap: .125rem; }
-.last h2 { display: flex; align-items: center; gap: .5rem; color: var(--t); font-size: 1rem; margin-bottom: .375rem; }
+.last h2 { display: flex; align-items: center; gap: .5rem; color: var(--t); font-size: 1rem; padding-bottom: .375rem; }
 .last .big { font-size: 1.4375rem; margin-bottom: .25rem; }
 .last small b { color: var(--ink); font-weight: 850; }
 .strip { display: grid; grid-template-columns: auto 1fr auto; gap: .75rem; align-items: center; padding: .75rem 1rem; }
@@ -187,7 +189,7 @@ main > .chips .chip { background: var(--card); }
 .day b { font-weight: 850; }
 
 /* Kesehatan */
-.med h2 { font-size: 1.25rem; margin: .375rem 0 .125rem; }
+.med > h2 { font-size: 1.25rem; margin: .375rem 0 .125rem; }
 .med .btns { margin-top: .875rem; }
 .who { background: var(--sleep-s); color: var(--sleep-t); border-radius: 9px; padding: .125rem .5625rem; font-size: .8125rem; font-weight: 800; }
 .who.baby { background: var(--med-s); color: var(--med-t); }

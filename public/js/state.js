@@ -48,11 +48,14 @@ export function syncClock(serverNow) {
 }
 
 let paint = () => {};
+let delivered = () => {};
+/** Catatan dari antrean yang baru sampai di server, lama setelah ditulis. */
+export const onDelivered = (fn) => (delivered = fn);
 export const onPaint = (fn) => (paint = fn);
 export const repaint = () => paint();
 
 export const queue = createQueue({
-  storage, now, uuid: newId, onChange: () => paint(),
+  storage, now, uuid: newId, onChange: () => paint(), onDelivered: (item, reply) => delivered(item, reply),
   send: (body) => post("/api/log", body),
 });
 

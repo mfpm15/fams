@@ -94,7 +94,7 @@ export function home() {
     <h1>${h ? esc(h.baby.name) : "Beranda"}</h1>${h?.baby.age ? `<span>${age(h.baby.age)}</span>` : ""}</div>${windowScene(part)}</header>`;
   const five = `<div class="five">${QUICK.map(([k, label]) => `<button class="t-${k}" data-act="open" data-sheet="${k}"><i>${icon(k)}</i>${label}</button>`).join("")}</div>`;
   if (!h) {
-    return `<main>${greet}${connection()}${S.online ? loading(3) : `${five}${waitingList() || `<section class="card">${blank("cloud", "Ringkasan menunggu sinyal", "Tombol catat di atas tetap bisa dipakai.")}</section>`}`}</main>`;
+    return `<main>${greet}${connection()}${five}${S.online ? loading(3) : `${waitingList() || `<section class="card">${blank("cloud", "Ringkasan menunggu sinyal", "Tombol catat di atas tetap bisa dipakai.")}</section>`}`}</main>`;
   }
   const t = h.totals;
   const b = h.breastfeed;
@@ -167,7 +167,7 @@ function meds() {
   return S.meds.meds.map((m) => {
     const planned = m.planned_at ? whenLabel(m.planned_at, S.tz, today) : "";
     const status = {
-      unmarked: `<p class="med-state late"><b>Jadwal ${planned} belum ditandai</b>${m.next_alarm_at ? `Alarm berikutnya ${whenLabel(m.next_alarm_at, S.tz, today)}` : "Tidak ada alarm berikutnya sampai obat ini ditandai"}</p>`,
+      unmarked: `<p class="med-state late"><b>Jadwal ${planned} belum ditandai</b>${m.next_alarm_at ? `Alarm diulang ${whenLabel(m.next_alarm_at, S.tz, today)}` : "Jadwal berikutnya belum dibuat sampai obat ini ditandai"}</p>`,
       no_schedule: '<p class="med-state late"><b>Tidak ada alarm berikutnya</b>Alarm aktif lagi setelah dosis dicatat</p>',
       upcoming: `<p class="med-state"><b>Berikutnya ${planned}</b></p>`,
       as_needed: "", paused: '<p class="med-state"><b>Sedang dijeda</b>Lanjutkan lewat Telegram</p>',
