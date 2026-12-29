@@ -2,7 +2,7 @@
 import { age, clock, dateLong, dateShort, dayName, duration, minuteOfDay, num, partOfDay, photoNote, SIDES, whenLabel } from "./format.js";
 import { icon, windowScene } from "./icons.js";
 import { S, now, persistent, queue } from "./state.js";
-import { agoText, blank, esc, eventRow, loading, ribbon, segments, tickText, timerName, totalsLine, waitingRow } from "./ui.js";
+import { agoText, blank, keepsRinging, esc, eventRow, loading, ribbon, segments, tickText, timerName, totalsLine, waitingRow } from "./ui.js";
 
 const TABS = [["home", "Beranda"], ["log", "Log"], ["plus", "Catat"], ["health", "Kesehatan"], ["more", "Lainnya"]];
 
@@ -170,7 +170,7 @@ function meds() {
     const planned = m.planned_at ? whenLabel(m.planned_at, S.tz, today) : "";
     const status = {
       ask: `<p class="med-state late"><b>Masih diminum atau sudah selesai?</b>Alarmnya berhenti sampai dijawab${m.planned_at ? `. Jadwal terakhir ${planned}` : ""}</p>`,
-      unmarked: `<p class="med-state late"><b>Jadwal ${planned} belum ditandai</b>${m.next_alarm_at ? `Alarm diulang ${whenLabel(m.next_alarm_at, S.tz, today)}` : "Alarm jadwal berikutnya tetap jalan"}</p>`,
+      unmarked: `<p class="med-state late"><b>Jadwal ${planned} belum ditandai</b>${m.next_alarm_at ? `Alarm diulang ${whenLabel(m.next_alarm_at, S.tz, today)}` : keepsRinging(m) ? "Alarm jadwal berikutnya tetap jalan" : "Alarm berikutnya baru dibuat setelah obat ini ditandai"}</p>`,
       no_schedule: '<p class="med-state late"><b>Tidak ada alarm berikutnya</b>Alarm aktif lagi setelah dosis dicatat</p>',
       upcoming: `<p class="med-state"><b>Berikutnya ${planned}</b></p>`,
       as_needed: "", paused: '<p class="med-state"><b>Sedang dijeda</b>Lanjutkan lewat Telegram</p>',

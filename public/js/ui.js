@@ -96,4 +96,7 @@ export const segments = (act, chosen, options) =>
     .map(([k, label]) => `<button role="tab" aria-selected="${k === chosen}" data-act="${act}" data-value="${k}">${label}</button>`)
     .join("")}</div>`;
 
+/** Server dengan alarm baru mengirim `missed`; server lama berhenti berbunyi saat dosis lupa ditandai. */
+export const keepsRinging = (med) => med.missed !== undefined;
+
 export const timerName = (kind) => typeName({ dbf: "breast" }[kind] || kind);

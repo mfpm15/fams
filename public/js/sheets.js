@@ -2,7 +2,7 @@
 import { clock, describe, duration, hm, lastTimeAt, minuteOfDay, num, SIDES, whenLabel } from "./format.js";
 import { icon } from "./icons.js";
 import { S, now, readJson, writeJson } from "./state.js";
-import { esc, tickText } from "./ui.js";
+import { esc, keepsRinging, tickText } from "./ui.js";
 
 const el = () => document.getElementById("sheet");
 /** Isian lembar yang sedang terbuka. */
@@ -144,7 +144,7 @@ const SHEETS = {
   skip() {
     const m = F.med;
     return `${title("Belum diminum", "med")}<p>Tandai jadwal ${esc(m.name)} ini sebagai belum diminum?</p>
-      <p>Alarm jadwal berikutnya tetap jalan. Jangan menggandakan dosis; ikuti etiket atau tanyakan dokter dan apoteker.</p>${saveBtn("Tandai belum diminum", "med-skip")}`;
+      <p>${keepsRinging(m) || m.mode === "fixed_times" ? "Alarm jadwal berikutnya tetap jalan." : "Alarm berikutnya baru aktif lagi setelah dosis dicatat."} Jangan menggandakan dosis; ikuti etiket atau tanyakan dokter dan apoteker.</p>${saveBtn("Tandai belum diminum", "med-skip")}`;
   },
 
   confirm: () => `${title(F.heading)}<p>${esc(F.text)}</p>${problem()}<div class="btns"><button class="btn" data-act="close">Batal</button><button class="btn danger" data-act="${F.go}" ${F.busy ? "disabled" : ""}>${F.label}</button></div>`,
