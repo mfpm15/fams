@@ -1,11 +1,13 @@
 // Layar timer, stok ASI, vaksin, grafik WHO, ringkasan dokter, dan sakelar otomatis.
-import { clock, dateShort, num, SIDES, span, stopwatch, toLocalInput, whenLabel } from "./format.js";
+import { clock, dateShort, dayName, num, SIDES, span, stopwatch, toLocalInput, whenLabel } from "./format.js";
 import { icon } from "./icons.js";
 import { chips, F, field, problem, register, saveBtn, title } from "./sheets.js";
-import { now, readJson, repaint, S } from "./state.js";
-import { blank, esc, sources, timerName } from "./ui.js";
+import { now, readJson, S } from "./state.js";
+import { blank, esc, timerName } from "./ui.js";
+import { needSignal } from "./views.js";
 
 const today = () => toLocalInput(now(), S.tz).slice(0, 10);
+const dateYear = (iso) => (iso.slice(0, 4) === today().slice(0, 4) ? dateShort(iso) : `${dateShort(iso)} ${iso.slice(0, 4)}`);
 
 // --- Layar timer besar ---
 
@@ -18,68 +20,77 @@ export const bigTimer = () => {
 export function timerPage() {
   const t = bigTimer();
   const close = `<a class="round" href="#/home" aria-label="Kembali ke Beranda">${icon("left")}</a>`;
+  if (!t && (!S.home || S.home.saved)) return `<main class="focus">${close}<div class="focus-body"><p class="focus-name">${S.online ? "Memuat timer…" : "Menunggu sinyal"}</p>${S.online ? "" : "<p>Timer yang sudah dimulai tetap berjalan di server.</p>"}<a class="btn main" href="#/home">Ke Beranda</a></div></main>`;
   if (!t) return `<main class="focus">${close}<div class="focus-body"><p class="focus-name">Tidak ada timer yang berjalan</p><a class="btn main" href="#/home">Ke Beranda</a></div></main>`;
-  const act = (op, label, name, cls = "") => `<button class="btn big ${cls}" data-act="timer" data-kind="${t.kind}" data-op="${op}">${icon(name)}${label}</button>`;
+  const act = (op, label, name, cls = "") => `<button class="btn ${cls === "small" ? "" : "big"} ${cls}" data-act="timer" data-kind="${t.kind}" data-op="${op}">${icon(name)}${label}</button>`;
   const paused = t.state === "paused";
   return `<main class="focus">${close}<div class="focus-body"><p class="focus-name">${timerName(t.kind)}${t.kind === "dbf" ? `, sisi ${SIDES[t.side]}` : ""}</p>
     <p class="focus-time ${paused ? "paused" : ""}"><span data-tick="${t.state === "running" ? now() - t.elapsed : ""}" role="timer">${stopwatch(t.elapsed)}</span></p>
     <p>${paused ? "Dijeda" : `Mulai ${clock(t.started_at, S.tz)}`} · ${esc(t.by)}</p></div>
     <div class="focus-acts">${t.kind === "dbf" ? act("switch", `Ganti ke ${t.side === "left" ? "kanan" : "kiri"}`, "swap", "side") : ""}
       <div class="pair">${paused ? act("resume", "Lanjut", "play") : act("pause", "Jeda", "pause")}${act("finish", "Selesai", "check", "main")}</div>
-      <p class="hint">${S.awake ? "Layar tetap menyala selama halaman ini terbuka." : "Layar bisa mati sendiri. Timernya tetap berjalan."}</p></div></main>`;
-}
-
-let lock = null;
-/** Layar tetap menyala hanya di halaman timer. */
-export async function keepAwake(on) {
-  if (!on || document.hidden) {
-    lock?.release().catch(() => {});
-    lock = null;
-    S.awake = false;
-    return;
-  }
-  if (lock && !lock.released) return;
-  try {
-    lock = await navigator.wakeLock.request("screen");
-    S.awake = true;
-    repaint(); // kalimat di bawah tombol ikut benar
-  } catch {
-    S.awake = false; // peramban lama atau baterai hemat daya
-  }
+      ${t.kind === "sleep" ? act("unknown", "Lupa jam selesai", "clock", "small") : ""}<p class="hint">${S.awake ? "Layar tetap menyala selama halaman ini terbuka." : "Layar bisa mati sendiri. Timernya tetap berjalan."}</p></div></main>`;
 }
 
 // --- Stok ASI perah ---
 
 const PLACE = { ruang: "Suhu ruang", kulkas: "Kulkas", freezer: "Freezer" };
-const NO_LIMITS = "Aplikasi belum menampilkan batas simpan. Tulis tanggal di wadahnya, dan ikuti petunjuk bidan.";
-const pumped = (i) => whenLabel(i.at, S.tz, S.home?.today || today());
+const day = () => S.today || S.home?.today || today();
+const pumped = (i) => whenLabel(i.at, S.tz, day());
+/** Batas yang masih jauh disebut dengan tahunnya, tanpa jam. */
+const until = (ts) => {
+  if (Math.abs(ts - now()) < 14 * 86400) return whenLabel(ts, S.tz, day());
+  const iso = toLocalInput(ts, S.tz).slice(0, 10);
+  return `${dateShort(iso)} ${iso.slice(0, 4)}`;
+};
+const isOver = (i, at = now()) => i.use_by != null && at > i.use_by;
+/** Hanya sampai kapan atau lewat batas; aplikasi tidak pernah menyebut suatu wadah aman. */
+const limitLine = (i, at) =>
+  i.use_by == null ? "<small>Batas: pilih jenis freezer dulu</small>"
+    : isOver(i, at) ? `<em class="tag over">${icon("alert")}lewat batas sejak ${until(i.use_by)}</em>` : `<small>sampai <b>${until(i.use_by)}</b></small>`;
 
 /** Satu wadah. Yang tertua hanya ditandai supaya dicek, tidak pernah dianjurkan. */
-const box = (i, oldest, act, attrs = "") => `<button class="row t-pump box" data-act="${act}" data-id="${i.id}" data-key="wadah-${i.id}" ${attrs}><span class="dot">${icon("bottle")}</span>
-  <span class="row-main"><b>${num(i.left)} ml${i.left < i.ml ? ` dari ${num(i.ml)}` : ""}</b><small>Diperah ${pumped(i)}</small>${i.thawed ? "<small>Pernah beku</small>" : ""}</span>
-  <span class="row-side"><b>Umur ${span(i.at, now())}</b><small>${PLACE[i.place]}</small>${i.use_by ? `<small>sebelum ${whenLabel(i.use_by, S.tz, S.home?.today || today())}</small>` : ""}</span>${oldest ? '<em class="tag">paling lama, cek tanggalnya</em>' : ""}</button>`;
+const box = (i, oldest, act, attrs = "", at = now()) => `<button class="row t-pump box ${isOver(i, at) ? "past" : ""}" data-act="${act}" data-id="${i.id}" data-key="wadah-${i.id}" ${attrs}><span class="dot">${icon("bottle")}</span>
+  <span class="row-main"><b>${num(i.left)} ml${i.left < i.ml ? ` dari ${num(i.ml)}` : ""}</b></span><span class="row-side"><b>${PLACE[i.place]}</b></span>
+  <span class="box-foot"><small class="full">Diperah ${pumped(i)}, umur ${span(i.at, now())}</small>${limitLine(i, at)}${i.warmed_at ? "<small>Sudah dihangatkan</small>" : i.frozen ? `<small>Pernah beku${i.thawed_at ? ", sudah cair" : ""}</small>` : ""}${oldest && !isOver(i, at) ? '<em class="tag">paling lama, cek tanggalnya</em>' : ""}</span></button>`;
 
 /** Berapa ml dari tiap wadah, menurut urutan pengguna mengetuknya. */
 export function picks() {
   let need = F.need;
   return F.picked.flatMap((id) => {
     const i = F.items.find((x) => x.id === id);
+    if (!i) return [];
     const ml = Math.round(Math.min(need, i.left) * 10) / 10;
     need = Math.round((need - ml) * 10) / 10;
     return ml > 0 ? [{ i, ml }] : [];
   });
 }
 
+const freezerPick = (chosen) => Object.entries(S.stock.limits.freezers).map(([k, l]) => `<button class="btn wide left" data-act="freezer" data-value="${k}" ${chosen ? `aria-pressed="${k === chosen}"` : ""}>${l}</button>`).join("");
+const amount = (r) => {
+  const n = r.own ?? r.usual;
+  return n == null ? "belum dipilih" : r.key === "freezer" && r.own == null && n >= 180 ? "sekitar 6 bulan" : r.key === "freezer" && r.own == null && n === 14 ? "2 minggu" : `${num(n)}\u00a0${r.unit}`;
+};
+
 export function stockPage(head) {
   const s = S.stock;
+  if (!s) return `<main>${head}${needSignal()}</main>`;
   const add = `<button class="btn main wide" data-act="open-stock">${icon("plus")}Tambah wadah</button>`;
-  if (!s) return `<main>${head}<div class="ghost"></div></main>`;
+  const { limits } = s;
+  const own = limits.rules.some((r) => r.own != null);
+  const asks = limits.freezer || limits.rules.find((r) => r.key === "freezer").own != null ? ""
+    : `<section class="card"><h2>Freezer Anda yang mana?</h2><p>Lama simpannya berbeda. Ditanyakan sekali saja, bisa diganti kapan saja.</p>${freezerPick()}</section>`;
   const small = s.small_baby ? `<p class="notice">${icon("alert")}<span>${esc(s.small_baby)}</span></p>` : "";
-  if (!s.items.length) return `<main>${head}${small}<section class="card">${blank("pump", "Stok kosong", "Saat mencatat pompa, pilih tempat menyimpannya. Atau tambahkan wadah yang sudah ada.", add)}</section></main>`;
   const total = s.items.reduce((n, i) => n + i.left, 0);
-  return `<main>${head}<section class="card sum t-pump"><p class="big">${num(total)} ml</p><p>${s.items.length} wadah, diurutkan dari yang paling lama diperah.</p></section>${small}
-    <section class="card list">${s.items.map((i, n) => box(i, n === 0, "stock-item")).join("")}</section>${add}
-    ${s.note ? `<p class="hint">${esc(s.note)}</p>${sources(s.sources)}` : `<p class="hint">${NO_LIMITS}</p>`}</main>`;
+  const past = s.items.filter((i) => isOver(i)).length;
+  const list = s.items.length
+    ? `<section class="card sum t-pump"><p class="big">${num(total)} ml</p><p>${s.items.length} wadah, diurutkan dari yang paling lama diperah${past ? `. <b class="over">${past} lewat batas</b>` : ""}</p></section>${asks}${small}
+      <section class="card list">${s.items.map((i, n) => box(i, n === 0 && s.items.length > 1, "stock-item")).join("")}</section>${add}`
+    : `<section class="card">${blank("pump", "Stok kosong", "Saat mencatat pompa, pilih tempat menyimpannya. Atau tambahkan wadah yang sudah ada.", add)}</section>${asks}${small}`;
+  return `<main>${head}${list}
+    <section class="card"><h2>Batas simpan</h2><dl class="facts-list">${limits.rules.map((r) => `<div><dt>${esc(r.name)}${r.own != null ? '<small class="from">dari bidan atau dokter</small>' : ""}</dt><dd>${amount(r)}</dd></div>`).join("")}</dl>
+      ${own ? `<p class="hint in">Angka sendiri dari ${esc(limits.by)}, ${dateShort(limits.on)}.</p>` : ""}<button class="btn wide" data-act="open-limits">${icon("edit")}${own ? "Ubah angkanya" : "Isi angka dari bidan"}</button>
+      <details class="sources" data-keep="batas"><summary>Dasar batas simpan</summary><p>${esc(s.note)}</p><ul>${s.sources.map((x) => `<li><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.name)}</a></li>`).join("")}</ul></details></section></main>`;
 }
 
 // --- Vaksin ---
@@ -88,13 +99,22 @@ export function vaccines() {
   const v = S.vaccines;
   if (!v) return null;
   if (!v.birth_date) return `<section class="card">${blank("calendar", "Isi tanggal lahir dulu", "Jadwal imunisasi mengikuti usia bayi sejak lahir.", '<button class="btn main" data-act="open-baby">Isi profil bayi</button>')}</section>`;
-  const row = (d) => `<button class="row ${d.state === "given" ? "t-diaper" : d.state === "ask" ? "t-temp" : ""}" data-act="vaccine" data-id="${d.id}"><span class="dot">${icon(d.state === "given" ? "check" : "calendar")}</span>
-    <span class="row-main"><b>${esc(d.name)}</b><small>${d.state === "given" ? esc([dateShort(d.given_on), d.place].filter(Boolean).join(" · ")) : `Usia ${esc(d.age)}`}</small></span><span class="row-side">${d.state === "ask" ? "<small>Belum tercatat</small>" : ""}</span></button>`;
-  const list = (name, state) => {
-    const items = v.doses.filter((d) => d.state === state);
-    return items.length ? `<section class="card list"><h2>${name}</h2>${items.map(row).join("")}</section>` : "";
-  };
-  return `<p class="notice quiet">${icon("calendar")}<span>${esc(v.top)}</span></p>${v.ask_name ? `<p class="notice">${icon("alert")}<span>${esc(v.ask_name)}</span></p>` : ""}${list("Sudah waktunya ditanyakan", "ask")}${list("Berikutnya", "later")}${list("Sudah diberikan", "given")}
+  const row = (d, sub) => `<button class="row ${d.state === "given" ? "t-diaper" : d.state === "ask" ? "t-temp" : ""}" data-act="vaccine" data-id="${d.id}"><span class="dot">${icon(d.state === "given" ? "check" : "calendar")}</span>
+    <span class="row-main"><b>${esc(d.name)}</b><small>${sub}</small></span><span class="row-side">${d.state === "ask" ? "<small>Belum tercatat</small>" : ""}</span></button>`;
+  const of = (state) => v.doses.filter((d) => d.state === state);
+  const list = (name, items, sub) => (items.length ? `<section class="card list"><h2>${name}</h2>${items.map((d) => row(d, sub(d))).join("")}</section>` : "");
+  // Yang belum waktunya dikelompokkan per usia; kelompok terdekat terbuka
+  const byAge = new Map();
+  for (const d of of("later")) byAge.set(d.age, [...(byAge.get(d.age) || []), d]);
+  const ages = [...byAge];
+  const later = ages.length ? `<h2 class="part">Berikutnya</h2>${ages.map(([a, items], n) => `<details class="card group" data-keep="usia-${esc(a)}" ${n ? "" : "open"}><summary><span><b>Usia ${esc(a)}</b><small>${items.length} vaksin${items[0].about ? `, sekitar ${dateYear(items[0].about)}` : ""}</small></span>${icon("right")}</summary>
+      ${items.map((d) => row(d, "Ketuk bila sudah diberikan")).join("")}</details>`).join("")}<p class="hint">${esc(v.estimate)}</p>` : "";
+  const next = of("ask")[0] || ages[0]?.[1][0];
+  const visit = v.visits.length
+    ? `<section class="card list"><h2>Jadwal imunisasi</h2>${v.visits.map((a) => `<button class="row t-temp" data-act="to-visits"><span class="dot">${icon("calendar")}</span><span class="row-main"><b>${esc(a.title)}</b><small>${esc(a.location) || "Buka di Kontrol"}</small></span><span class="row-side"><b>${dayName(a.date, v.today)}</b><small>${esc(a.time)}</small></span></button>`).join("")}</section>`
+    : next ? `<button class="btn wide" data-act="plan-vaccine" data-value="${next.about && next.about > v.today ? next.about : ""}">${icon("calendar")}Buat jadwal imunisasi</button>` : "";
+  return `<p class="notice quiet">${icon("calendar")}<span>${esc(v.top)}</span></p>${v.ask_name ? `<p class="notice">${icon("alert")}<span>${esc(v.ask_name)}</span></p>` : ""}${list("Sudah waktunya ditanyakan", of("ask"), (d) => `Usia ${esc(d.age)}`)}${visit}${later}
+    ${list("Sudah diberikan", of("given"), (d) => esc([dateYear(d.given_on), d.place].filter(Boolean).join(" · ")))}
     <section class="card"><p>${esc(v.fever)}</p></section>
     <p class="hint">${esc(v.source)} <a class="link" href="${esc(v.source_url)}" target="_blank" rel="noopener noreferrer">Buka aturannya</a> <a class="link" href="${esc(v.idai_url)}" target="_blank" rel="noopener noreferrer">${esc(v.idai)}</a></p>`;
 }
@@ -146,7 +166,12 @@ export function reportPage(head) {
   const r = S.report;
   if (!r) return null;
   const list = (b) => `<section class="card"><h2>${esc(b.title)}</h2>${b.items.length ? `<ul class="plain">${b.items.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>` : `<p class="hint in">${esc(b.empty)}</p>`}</section>`;
-  const table = (t) => `<section class="card"><h2>${esc(t.title)}</h2>${t.rows.length ? `<div class="scroll" tabindex="0" role="region" aria-label="${esc(t.title)}"><table><thead><tr>${t.head.map((h) => `<th scope="col">${esc(h)}</th>`).join("")}</tr></thead><tbody>${t.rows.map((row) => `<tr>${row.map((c, i) => (i ? `<td>${esc(c)}</td>` : `<th scope="row">${esc(c)}</th>`)).join("")}</tr>`).join("")}</tbody></table></div>` : `<p class="hint in">${esc(t.empty)}</p>`}</section>`;
+  const cell = (c) => {
+    const [first, ...more] = String(c).split(", ");
+    return `${esc(first)}${more.length ? `<small>${esc(more.join(", "))}</small>` : ""}`;
+  };
+  const line = (row, n) => (row.slice(1).every((c, i) => (i ? !c : /^tidak ada/.test(c))) ? `<th scope="row">${cell(row[0])}</th><td colspan="${n - 1}" class="none">${esc(row[1])}</td>` : row.map((c, i) => (i ? `<td>${cell(c)}</td>` : `<th scope="row">${cell(c)}</th>`)).join(""));
+  const table = (t) => `<section class="card"><h2>${esc(t.title)}</h2>${t.rows.length ? `<div class="scroll" tabindex="0" role="region" aria-label="${esc(t.title)}"><table><thead><tr>${t.head.map((h) => `<th scope="col">${esc(h)}</th>`).join("")}</tr></thead><tbody>${t.rows.map((row) => `<tr>${line(row, t.head.length)}</tr>`).join("")}</tbody></table></div>` : `<p class="hint in">${esc(t.empty)}</p>`}</section>`;
   const [asks, ...others] = r.lists;
   return `<main class="print">${head}<div class="btns no-print"><button class="btn main" data-act="report-pdf">${icon("file")}Bagikan PDF</button><button class="btn" data-act="print">Cetak</button></div>
     <section class="card"><h2 class="report-name">${esc(r.name)}</h2><p>${esc(r.title)}${r.visit ? ` untuk ${esc(r.visit)}` : ""}</p><p class="hint in">${esc(r.made)}</p><dl class="facts-list">${r.facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl></section>
@@ -156,7 +181,7 @@ export function reportPage(head) {
 // --- Otomatis ---
 
 const AUTO = [
-  ["suggest", "Tebakan berikutnya", "Tombol sekali ketuk di Beranda, dari kebiasaan tiga hari terakhir"],
+  ["suggest", "Tebakan berikutnya", "Tombol sekali ketuk di kartu Beranda, dari kebiasaan tiga hari terakhir"],
   ["morning", "Ringkasan pagi", "Yang tercatat semalam dan kemarin, pukul 05.00 sampai 11.00"],
   ["timers", "Timer yang terlupa", "Kartu di Beranda bila timer berjalan sangat lama"],
   ["visit", "Persiapan kontrol", "Ringkasan dokter muncul sehari sebelum jadwal"],
@@ -174,20 +199,6 @@ export function autoPage(head) {
     <p class="hint">Semua bekerja di dalam aplikasi. Tidak ada pesan Telegram baru.</p></main>`;
 }
 
-// --- Kartu di Beranda ---
-
-const LOOK = { morning: ["moon", "sleep"], timer: ["clock", "temp"], visit: ["calendar", "temp"], vaccine: ["calendar", "diaper"], recap: ["note", "photo"] };
-export function homeCards(cards) {
-  const gone = readJson("fams.closed", []);
-  return cards.filter((c) => !gone.includes(c.id)).map((c) => {
-    const [ic, color] = LOOK[c.kind];
-    const go = c.kind === "timer" ? `<button class="btn" data-act="late-finish" data-kind="${c.timer}">Sudah selesai</button><button class="btn" data-act="card-close" data-id="${c.id}">Masih berjalan</button>`
-      : c.go ? `<a class="btn" href="${c.go}" ${c.month ? `data-act="recap-open" data-month="${c.month}"` : ""}>Buka</a>` : "";
-    return `<section class="card info t-${color}"><span class="dot">${icon(ic)}</span><div><h2>${esc(c.title)}</h2>${c.lines.map((l) => `<p>${esc(l)}</p>`).join("")}${go ? `<div class="btns">${go}</div>` : ""}</div>
-      <button class="round flat" data-act="card-close" data-id="${c.id}" aria-label="Tutup ${esc(c.title)}">${icon("close")}</button></section>`;
-  }).join("");
-}
-
 // --- Lembar ---
 
 register({
@@ -195,20 +206,46 @@ register({
     <h3>Disimpan di</h3>${chips("s_place", Object.entries(PLACE))}${saveBtn("Masukkan ke stok", "form-save")}`,
   stockitem: () => {
     const i = F.item;
-    const to = Object.entries(PLACE).filter(([k]) => k !== i.place && !(k === "freezer" && (i.thawed || i.place === "freezer")) && !(k === "ruang" && i.place === "ruang"));
-    return `${title(`${num(i.left)} ml`, "pump")}<p>Diperah ${pumped(i)} oleh ${esc(i.by)}, umur ${span(i.at, now())}. Sekarang di ${PLACE[i.place].toLowerCase()}${i.thawed ? ", pernah beku" : ""}.</p>
-      <h3>Pindahkan ke</h3><div class="btns">${to.map(([k, l]) => `<button class="btn" data-act="stock-move" data-value="${k}">${l}</button>`).join("")}</div>
-      ${F.error ? `<p class="error" role="alert">${esc(F.error)}</p>` : ""}<button class="btn danger wide" data-act="stock-discard">${icon("trash")}Keluarkan dari stok</button><p class="hint">Untuk ASI yang dibuang atau diberikan ke tempat lain. Yang diminum bayi dicatat lewat Botol.</p>`;
+    const over = isOver(i);
+    const warm = i.warmed_at || (i.place === "ruang" && i.placed_at !== i.at);
+    const to = Object.entries(PLACE).filter(([k]) => k !== i.place && !(k === "freezer" && (i.frozen || warm)));
+    const mark = (act, label) => `<button class="btn wide" data-act="stock-mark" data-value="${act}">${label}</button>`;
+    return `${title(`${num(i.left)} ml`, "pump")}<p>Diperah ${pumped(i)} oleh ${esc(i.by)}, umur ${span(i.at, now())}. Di ${PLACE[i.place].toLowerCase()}${i.placed_at !== i.at ? ` sejak ${whenLabel(i.placed_at, S.tz, day())}` : ""}${i.frozen ? ", pernah beku" : ""}.</p>
+      <p class="med-state ${over ? "late" : ""}"><b>${i.use_by == null ? "Batas belum bisa ditampilkan" : over ? `Lewat batas sejak ${until(i.use_by)}` : `Sampai ${until(i.use_by)}`}</b>${i.use_by == null ? "Pilih jenis freezer di halaman Stok ASI." : `Dihitung ${esc(i.why)}.${over ? " Jangan diberikan ke bayi." : ""}`}</p>
+      ${over ? `<button class="btn main wide" data-act="stock-discard">${icon("trash")}Catat dibuang</button>` : `
+      ${i.frozen && !i.thawed_at ? mark("thawed", "Sudah cair seluruhnya") : ""}${i.place !== "freezer" && !i.warmed_at ? mark("warmed", "Sudah dihangatkan") : ""}
+      <h3>Pindahkan ke</h3><div class="btns">${to.map(([k, l]) => `<button class="btn" data-act="stock-move" data-value="${k}">${l}</button>`).join("")}</div>`}
+      ${field("s_moved", over ? "Sebenarnya dipindah lebih awal? Isi jamnya" : "Jam kejadiannya (kosong = sekarang)", `type="datetime-local" min="${toLocalInput(i.placed_at, S.tz)}" max="${toLocalInput(now(), S.tz)}"`)}
+      ${over ? `<div class="btns">${to.map(([k, l]) => `<button class="btn" data-act="stock-move" data-value="${k}">Pindah ke ${l.toLowerCase()}</button>`).join("")}</div>` : ""}
+      ${problem()}${over ? "" : `<button class="btn danger wide" data-act="stock-discard">${icon("trash")}Catat dibuang</button>`}<p class="hint">Untuk ASI yang dibuang atau diberikan ke tempat lain. Yang diminum bayi dicatat lewat Botol.</p>`;
+  },
+  limits: () => {
+    const l = S.stock.limits;
+    const rule = (r) => field(`b_${r.key}`, `${r.name} (${r.unit})`, `inputmode="decimal" placeholder="${r.usual ?? "belum dipilih"}" data-redraw`);
+    const longer = l.rules.filter((r) => Number(String(F[`b_${r.key}`]).replace(",", ".")) > (r.usual ?? Infinity));
+    return `${title("Batas simpan ASI", "pump")}<h3>Jenis freezer</h3>${freezerPick(l.freezer || "-")}
+      <h3>Angka dari bidan atau dokter</h3><p>Isi hanya yang berbeda. Yang kosong mengikuti angka bawaan.</p>
+      <div class="pair">${l.rules.slice(0, 2).map(rule).join("")}</div>${l.rules.slice(2).map(rule).join("")}
+      ${longer.length ? `<p class="med-state late"><b>Lebih lama dari angka bawaan</b>${longer.map((r) => r.name).join(", ")}. Pastikan sama dengan yang dikatakan bidan atau dokter.</p>` : ""}
+      ${field("b_by", "Nama bidan atau dokter", 'maxlength="60" autocomplete="off"')}${field("b_on", "Tanggal diberikan", `type="date" max="${today()}"`)}
+      <div class="end-bar">${saveBtn("Simpan", "form-save")}</div>${l.by ? '<button class="btn danger wide" data-act="limits-usual">Hapus, pakai angka bawaan</button>' : ""}`;
   },
   stockuse: () => {
     const chosen = picks();
     const total = chosen.reduce((n, p) => n + p.ml, 0);
-    const back = !total && F.items.some((i) => i.taken);
+    const had = F.items.some((i) => i.taken);
+    const back = !total && had;
+    const bad = F.items.find((i) => i.id === F.past);
+    if (bad) {
+      return `${title("Wadah ini lewat batas", "alert", "danger")}<p><b>${num(bad.left)} ml</b>, diperah ${pumped(bad)}, umur ${span(bad.at, now())}, di ${PLACE[bad.place].toLowerCase()}.</p>
+        <p class="med-state late"><b>Lewat batas sejak ${until(bad.use_by)}</b>Dihitung ${esc(bad.why)}. Jangan diberikan ke bayi.</p>${problem()}
+        <button class="btn main wide" data-act="past-discard">${icon("trash")}Catat dibuang</button><button class="btn wide" data-act="past-back">Pilih wadah lain</button>
+        <button class="btn wide" data-act="past-drunk">Sudah telanjur diminum</button><p class="hint">Bila sudah telanjur diminum dan Anda khawatir, hubungi bidan atau dokter.</p>`;
+    }
     return `${title("Ambil dari stok", "bottle")}<p>Botol ${num(F.need)} ml sudah tersimpan. Wadah mana yang dipakai? Cek tanggal dan umurnya dulu.</p>
-      <div class="boxes">${F.items.map((i, n) => box(i, n === 0, "stock-pick", `aria-pressed="${F.picked.includes(i.id)}"`)).join("")}</div>
-      ${F.note ? "" : `<p class="hint">${NO_LIMITS}</p>`}
+      <div class="boxes">${F.items.map((i, n) => box(i, n === 0 && F.items.length > 1, "stock-pick", `aria-pressed="${F.picked.includes(i.id)}"`, F.at)).join("")}</div>
       <div class="end-bar">${chosen.map(({ i, ml }) => `<p><b>${num(ml)} ml</b> dari wadah yang diperah ${pumped(i)}, umur ${span(i.at, now())}, di ${PLACE[i.place].toLowerCase()}.</p>`).join("")}
-      ${total || back ? saveBtn(total ? `Ya, ambil ${num(total)} ml` : "Kembalikan ke stok", "stock-use-go") : problem()}<button class="btn wide" data-act="stock-use-no">${F.items.some((i) => i.taken) ? "Tutup" : "Tidak dari stok"}</button></div>`;
+      ${total || back ? saveBtn(total ? `Ya, ambil ${num(total)} ml` : "Kembalikan ke stok", "stock-use-go") : problem()}<button class="btn wide" data-act="stock-use-no">${had ? "Tutup" : "Tidak dari stok"}</button></div>`;
   },
   vaccine: () => {
     const d = F.dose;

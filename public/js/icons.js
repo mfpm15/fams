@@ -38,6 +38,7 @@ const P = {
   calendar: '<rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>',
   close: '<path d="M7 7l10 10M17 7 7 17"/>',
   send: '<path d="M12 19V6M6 11.500l6-6 6 6"/>',
+  mic: '<rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v2.500"/>',
   expand: '<path d="M9 4.500H4.500V9M15 4.500h4.500V9M9 19.500H4.500V15M15 19.500h4.500V15"/>',
   bolt: '<path d="M13 3.500 5.500 13.500H12l-1 7 7.500-10H12z"/>',
   ruler: '<path d="M4 16.2 16.2 4 20 7.8 7.8 20z"/><path d="m7.5 12.7 2 2M10.3 9.9l1.4 1.4M13 7.2l2 2"/>',

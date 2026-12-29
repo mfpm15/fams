@@ -6,6 +6,7 @@ import { createQueue } from "./queue.js";
 import { browserStore, createUploads, typeOf } from "./uploads.js";
 
 export const S = {
+  today: null, why: "", fail: "", confirm: null,
   phase: "boot", // boot | login | who | ready | away (dibuka tanpa sinyal)
   online: true,
   me: null, caregivers: [], bodyNote: "", setup: false, birth: null, contacts: "", tz: "Asia/Jakarta", skew: 0,
@@ -87,12 +88,12 @@ export const uploads = createUploads({
 /** Ringkasan terakhir untuk dibuka tanpa sinyal: hanya jam, jumlah, dan sisi. Tanpa nama, catatan, atau obat. */
 export function keepHome(home) {
   if (!readJson("fams.keep", true)) return storage.removeItem("fams.home");
-  const slim = (e) => e && { at: e.at, end_at: e.end_at, ml: e.ml, subtype: e.subtype, side: e.side, next_side: e.next_side };
-  return writeJson("fams.home", { server_now: home.server_now, today: home.today, breastfeed: slim(home.breastfeed), bottle: slim(home.bottle), pump: slim(home.pump), totals: home.totals });
+  const slim = (e) => e && { at: e.at, end_at: e.end_at, ml: e.ml, subtype: e.subtype, side: e.side, next_side: e.next_side, wet: e.wet, stool: e.stool, minutes: e.minutes };
+  return writeJson("fams.home", { server_now: home.server_now, today: home.today, breastfeed: slim(home.breastfeed), bottle: slim(home.bottle), pump: slim(home.pump), diaper: slim(home.diaper), sleep: slim(home.sleep), totals: home.totals });
 }
 export function savedHome() {
   const h = readJson("fams.home");
-  return h && { ...h, saved: true, baby: { name: "", age: null }, timers: [], resumable: [], recent: [], cards: [], next: [], stock: null, auto: null };
+  return h && { ...h, saved: true, baby: { name: "", age: null }, timers: [], resumable: [], recent: [], cards: [], stock: null, usual: null, auto: null };
 }
 
 /** Hapus semua jejak keluarga dari HP ini. Tema dibiarkan karena bukan data keluarga. */

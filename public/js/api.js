@@ -27,6 +27,8 @@ async function once(path, { method, body, form, raw, timeout }) {
   try {
     data = await res.json();
   } catch {
+    // Alamat yang tidak dikenal server bukan masalah sinyal
+    if (res.status === 404) throw new ApiError("Server belum mengenal bagian ini.", { status: 404, code: "not_found" });
     // Halaman galat dari perantara (bukan dari server kita) diperlakukan seperti sinyal putus
     throw new ApiError("Server belum bisa dihubungi", { status: res.status, network: true });
   }

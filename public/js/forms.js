@@ -46,6 +46,7 @@ export const medStart = (m) =>
     }
     : { med: null, m_name: "", recipient: "", recipient_label: "", dose: "", strength: "", meal: "", note: "", mode: "", times: [], every_hours: "8", frequency: "", new_time: "" };
 export const measureStart = (m) => ({ m, d_date: m?.date || today(), d_weight: m?.weight_g ? num(m.weight_g / 1000, 3) : "", d_length: m?.length_cm != null ? num(m.length_cm) : "", d_head: m?.head_cm != null ? num(m.head_cm) : "" });
+export const limitsStart = (l) => ({ ...Object.fromEntries(l.rules.map((r) => [`b_${r.key}`, r.own != null ? num(r.own) : ""])), b_by: l.by, b_on: l.on || today() });
 export const visitStart = (v) => ({ v, category: v?.category || "", v_title: v?.title || "", v_date: v?.date || "", v_time: v?.time || "", v_place: v?.location || "", v_notes: v?.notes || "", remind: v ? v.remind : true });
 export const editStart = (e) => ({
   event: e, e_at: e.at ? toLocalInput(e.at, S.tz) : "", e_end: e.end_at ? toLocalInput(e.end_at, S.tz) : "", e_minutes: e.minutes ?? "", side: e.side === "unknown" ? "" : e.side || "",
@@ -145,6 +146,16 @@ export const requests = {
     if (!at) throw wrong("s_at", "Isi waktu diperahnya.");
     if (!F.s_place) throw new Error("Pilih tempat menyimpannya.");
     return { path: "/api/stock", body: { ml, place: F.s_place, expressed_at: at } };
+  },
+  limits: () => {
+    const own = {};
+    for (const r of S.stock.limits.rules) {
+      const n = decimal(F[`b_${r.key}`], r.name, `b_${r.key}`);
+      if (n !== null) own[r.key] = n;
+    }
+    if (Object.keys(own).length && !text(F.b_by)) throw wrong("b_by", "Isi nama bidan atau dokternya.");
+    if (Object.keys(own).length && !F.b_on) throw wrong("b_on", "Isi tanggalnya.");
+    return { path: "/api/stock/limits", body: { rev: S.stock.limits.rev, own, by: text(F.b_by), on: F.b_on } };
   },
   vaccine: () => {
     if (!F.given_on) throw wrong("given_on", "Isi tanggal diberikannya.");

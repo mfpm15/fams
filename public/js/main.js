@@ -1,22 +1,37 @@
-// Titik masuk: alur masuk, pengambilan data, dan semua ketukan.
-import { call, download, newId, post, setCsrf } from "./api.js";
-import { typeOf } from "./uploads.js";
-import { bigTimer, keepAwake, picks } from "./care.js";
-import * as chat from "./chat.js";
-import { clock, describe, shiftDay, toLocalInput, weightHint } from "./format.js";
-import * as fill from "./forms.js";
-import { T } from "./health-texts.js";
+// Titik masuk: alur masuk, pengambilan data, dan ketukan di layar pertama. Sisanya di extra.js, dimuat sesudah layar pertama tampil.
+import { call, post, setCsrf, newId } from "./api.js";
+import { clock, describe, shiftDay, weightHint } from "./format.js";
 import { icon } from "./icons.js";
 import * as sheet from "./sheets.js";
-import { forgetEverything, keepHome, now, onArchived, onDelivered, onPaint, queue, readJson, repaint, S, savedHome, storage, syncClock, thumbWith, uploads, writeJson } from "./state.js";
-import { contactsLine, offlineTemperatureAlert } from "./temperature.js";
-import { localEvent, refreshClocks } from "./ui.js";
+import { keepHome, now, onDelivered, onPaint, queue, readJson, repaint, S, savedHome, storage, syncClock, uploads, writeJson } from "./state.js";
+import { offlineTemperatureAlert } from "./temperature.js";
+import { loading, localEvent, refreshClocks } from "./ui.js";
 import * as views from "./views.js";
 
+export { setCsrf };
 const $ = (id) => document.getElementById(id);
 const PAGES = ["home", "log", "health", "more", "photos", "ask", "summary", "recap", "danger", "family", "medlog", "timer", "stock", "auto"];
-const page = () => PAGES.find((p) => location.hash.split("?")[0] === `#/${p}`) || "home";
-const theme = () => storage.getItem("fams.theme") || "auto";
+export const page = () => PAGES.find((p) => location.hash.split("?")[0] === `#/${p}`) || "home";
+const TITLES = { log: "Log", health: "Kesehatan", more: "Lainnya", photos: "Album", ask: "Asisten", summary: "Ringkasan untuk dokter", recap: "Rekap bulan", danger: "Tanda bahaya", family: "Keluarga", medlog: "Riwayat minum", timer: "Timer", stock: "Stok ASI perah", auto: "Otomatis" };
+
+// --- Bagian yang dimuat belakangan ---
+
+let extra = null;
+let extraLoading = null;
+/** Semua layar dan tindakan lain. Gagal hanya mungkin saat pertama kali membuka aplikasi lalu sinyalnya hilang. */
+export function more() {
+  extraLoading ??= import("./extra.js").then((m) => {
+    extra = m;
+    m.chat.showWaiting();
+    repaint();
+    return m;
+  }).catch((e) => {
+    extraLoading = null;
+    throw e;
+  });
+  return extraLoading;
+}
+sheet.onMissing(more);
 
 // --- Gambar ---
 
@@ -36,23 +51,44 @@ function render() {
   const p = page();
   $("nav").hidden = Boolean(gate) || S.phase === "boot" || p === "timer";
   document.body.classList.toggle("on-timer", !gate && p === "timer");
-  keepAwake(!gate && p === "timer" && Boolean(bigTimer()));
+  keepAwake(!gate && p === "timer" && Boolean(extra?.bigTimer()));
   let html = "";
   if (gate) html = gate();
-  else if (S.phase === "ready") html = p === "more" ? views.more(theme()) : views[p]();
+  else if (S.phase === "ready") {
+    const draw = views[p] || extra?.pages[p];
+    if (draw) html = draw();
+    else {
+      html = `<main>${loading(3)}</main>`;
+      more().catch(() => {
+        S.online = false;
+        toast("Halaman ini belum termuat. Coba lagi saat tersambung.");
+      });
+    }
+  }
   // Isian yang sedang diketik tidak boleh hilang karena penyegaran berkala
   const typing = $("app").contains(document.activeElement) && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
   if (typing && shown === S.phase + p && !render.force) return;
   render.force = false;
   const focus = document.activeElement?.dataset?.act ? [document.activeElement.dataset.act, document.activeElement.dataset.id || document.activeElement.dataset.value || ""] : null;
-  if (render.last !== html) $("app").innerHTML = render.last = html;
+  if (render.last !== html) {
+    // Kelompok yang sudah dibuka tetap terbuka setelah penyegaran
+    const open = [...$("app").querySelectorAll("details[data-keep]")].map((d) => [d.dataset.keep, d.open]);
+    $("app").innerHTML = render.last = html;
+    for (const [k, on] of open) $("app").querySelector(`details[data-keep="${CSS.escape(k)}"]`)?.toggleAttribute("open", on);
+  }
   if (!gate) $("nav").innerHTML = views.nav(p);
   if (shown !== S.phase + p) {
     window.scrollTo(0, 0);
+    document.title = !gate && TITLES[p] ? `${TITLES[p]} · Zera` : "Zera";
     $("app").classList.remove("enter");
     requestAnimationFrame(() => $("app").classList.add("enter")); // hanya saat pindah halaman, bukan tiap penyegaran
-  }
-  else if (focus) [...$("app").querySelectorAll(`[data-act="${focus[0]}"]`)].find((x) => (x.dataset.id || x.dataset.value || "") === focus[1])?.focus({ preventScroll: true });
+    // Pembaca layar mulai dari judul halaman baru, bukan dari tombol yang sudah hilang
+    const h1 = shown && $("app").querySelector("h1");
+    if (h1 && !gate) {
+      h1.tabIndex = -1;
+      h1.focus({ preventScroll: true });
+    }
+  } else if (focus) [...$("app").querySelectorAll(`[data-act="${focus[0]}"]`)].find((x) => (x.dataset.id || x.dataset.value || "") === focus[1])?.focus({ preventScroll: true });
   shown = S.phase + p;
 }
 let queued = false;
@@ -64,7 +100,7 @@ onPaint(() => {
     render();
   });
 });
-const forceRender = () => {
+export const forceRender = () => {
   render.force = true;
   repaint();
 };
@@ -76,7 +112,7 @@ function hideToast() {
   $("toast").hidden = true;
   document.body.classList.remove("has-toast");
 }
-function toast(text, undo) {
+export function toast(text, undo) {
   const t = $("toast");
   t.replaceChildren(Object.assign(document.createElement("span"), { textContent: text }));
   if (undo) {
@@ -93,19 +129,40 @@ function toast(text, undo) {
   toastTimer = setTimeout(hideToast, undo ? 6000 : 3000);
 }
 
+let lock = null;
+/** Layar tetap menyala hanya di halaman timer. */
+async function keepAwake(on) {
+  if (!on || document.hidden) {
+    lock?.release().catch(() => {});
+    lock = null;
+    S.awake = false;
+    return;
+  }
+  if (lock && !lock.released) return;
+  try {
+    lock = await navigator.wakeLock.request("screen");
+    S.awake = true;
+    repaint(); // kalimat di bawah tombol ikut benar
+  } catch {
+    S.awake = false; // browser lama atau baterai hemat daya
+  }
+}
+
 // --- Data ---
 
-/** Satu pintu untuk galat: sinyal putus, sesi habis, atau pesan biasa. */
-function trouble(e, { quiet = false } = {}) {
+const FAR = { offline: "HP ini sedang tanpa internet.", server: "Server sedang bermasalah, bukan sinyal HP Anda. Coba lagi sebentar.", unknown: "Belum tersambung ke server." };
+/** Satu pintu untuk galat: sinyal putus, server bermasalah, sesi habis, atau pesan biasa. */
+export function trouble(e, { quiet = false } = {}) {
   if (e.network || e.status >= 500) {
     S.online = false;
+    S.why = e.status ? "server" : navigator.onLine === false ? "offline" : "unknown";
     repaint();
-    return "Belum tersambung ke server.";
+    return FAR[S.why];
   }
   S.online = true;
   if (e.status === 401 && e.code === "login_required") {
     S.phase = "login";
-    S.error = "";
+    S.error = "Sesi habis. Masukkan PIN lagi, catatan yang belum terkirim tetap aman.";
     sheet.close();
     forceRender();
     return "Sesi habis. Masuk lagi.";
@@ -120,65 +177,96 @@ function trouble(e, { quiet = false } = {}) {
   return e.message;
 }
 
-async function get(path) {
+export async function get(path) {
   const data = await call(path);
   S.online = true;
-  if (data.server_now) syncClock(data.server_now);
-  if (data.timezone) S.tz = data.timezone;
+  takeTime(data);
   return data;
 }
+function takeTime(data) {
+  if (data.server_now) syncClock(data.server_now);
+  if (data.timezone) S.tz = data.timezone;
+  if (data.today) newDay(data.today);
+}
+/** Aplikasi yang dibiarkan terbuka melewati tengah malam ikut pindah ke hari yang baru. */
+function newDay(today) {
+  if (S.today && S.today !== today && S.date === S.today) S.date = today;
+  S.today = today;
+  S.date ||= today;
+}
 
-async function loadHome() {
-  S.home = await get("/api/home");
+let early = null;
+export async function loadHome() {
+  const first = early;
+  early = null;
+  S.home = (await first) || (await get("/api/home"));
+  takeTime(S.home);
   S.homeAt = Date.now();
-  S.date ||= S.home.today;
   S.weight = S.home.weight_g;
   keepHome(S.home);
 }
 async function loadPage() {
   const p = page();
   if (p === "log" && S.logTab === "day") {
-    if (!S.home) await loadHome();
-    const date = S.date;
-    S.days[date] = await get(`/api/day?date=${date}`);
+    if (!S.home || S.home.saved) await loadHome();
+    const { date } = S;
+    const day = await get(`/api/day?date=${date}`);
+    S.days = { [date]: day }; // satu hari saja di memori
   } else if (p === "log") {
-    const more = S.history?.days.length > 14 ? S.history.days.length : 14;
-    S.history = await get(`/api/history?days=${Math.min(31, more)}`);
+    const many = S.history?.days.length > 14 ? S.history.days.length : 14;
+    S.history = await get(`/api/history?days=${Math.min(31, many)}`);
   } else if (p === "health" && S.healthTab === "med") {
-    if (!S.home) await loadHome();
+    if (!S.home || S.home.saved) await loadHome();
     S.meds = await get("/api/meds");
   } else if (p === "health" && S.healthTab === "vaccine") S.vaccines = await get("/api/vaccines");
   else if (p === "health") {
-    if (S.healthTab === "grow") S.who = await get("/api/growth/who");
-    S.growth = await get("/api/growth");
+    const [who, growth] = await Promise.all([S.healthTab === "grow" ? get("/api/growth/who") : S.who, get("/api/growth")]);
+    Object.assign(S, { who, growth });
     S.weight = S.growth.measurements.filter((m) => m.weight_g).at(-1)?.weight_g || S.growth.birth_weight_g;
-  }
-  else if (p === "family") S.family = await get("/api/settings");
+  } else if (p === "family") S.family = await get("/api/settings");
   else if (p === "medlog") {
-    const id = location.hash.split("?")[1];
+    const id = Number(location.hash.split("?")[1]);
+    if (!id) return toMeds();
     if (S.medlog?.id !== id) S.medlog = { id };
-    if (!S.home) await loadHome();
-    S.medlog = { id, ...(await get(`/api/meds/${Number(id)}/history`)) };
+    try {
+      S.medlog = { id, ...(await get(`/api/meds/${id}/history`)) };
+    } catch (e) {
+      if (e.status === 404) return toMeds("Obat ini tidak ada di daftar.");
+      throw e;
+    }
+    if (!S.home || S.home.saved) await loadHome();
   } else if (p === "photos") S.album = await get(`/api/memories?q=${encodeURIComponent(S.albumQuery)}`);
-  else if (p === "recap" && !S.recap?.dirty) S.recap = await get(`/api/recap?month=${S.recap?.month || S.home?.today.slice(0, 7) || ""}`);
+  else if (p === "recap" && !S.recap?.dirty) S.recap = await get(`/api/recap?month=${S.recap?.month || S.today?.slice(0, 7) || ""}`);
   else if (p === "summary") S.report = await get("/api/report");
   else if (p === "stock") S.stock = await get("/api/stock");
-  else if (p === "ask") await chat.loadThread();
+  else if (p === "ask") await (await more()).chat.loadThread();
   else if (p === "timer" || p === "auto") await loadHome();
+  return undefined;
+}
+/** Riwayat minum tanpa obat yang dikenal kembali ke daftar obatnya. */
+function toMeds(message) {
+  S.healthTab = "med";
+  location.replace("#/health");
+  if (message) toast(message);
 }
 
 let refreshing = null;
-function refresh() {
+export const settled = () => refreshing;
+export function refresh() {
   if (S.phase !== "ready") return Promise.resolve();
   refreshing ??= (async () => {
+    const mine = page() + S.logTab + S.healthTab;
     try {
       const stop = await queue.flush();
       if (stop) throw stop;
-      await chat.sendWaiting();
+      if (extra) await extra.chat.sendWaiting();
       uploads.run();
       await Promise.all([page() === "home" ? loadHome() : null, loadPage()]);
+      S.fail = "";
     } catch (e) {
-      trouble(e, { quiet: true });
+      const text = trouble(e, { quiet: true });
+      // Tersambung tetapi ditolak: katakan apa adanya, jangan menyuruh menunggu sinyal
+      if (S.online && S.phase === "ready" && mine === page() + S.logTab + S.healthTab) S.fail = text;
     } finally {
       refreshing = null;
       repaint();
@@ -186,15 +274,22 @@ function refresh() {
   })();
   return refreshing;
 }
-async function refreshAgain() {
+/** Data tab lama yang masih dimuat tidak boleh menahan tab atau halaman baru. */
+export function reload() {
+  refreshing = null;
+  S.fail = "";
+  repaint();
+  return refresh();
+}
+export async function refreshAgain() {
   await refreshing;
   S.history = null;
-  await Promise.all([loadHome(), refresh()]).catch((e) => trouble(e, { quiet: true }));
+  await Promise.all([page() === "home" ? null : loadHome(), refresh()]).catch((e) => trouble(e, { quiet: true }));
   repaint();
 }
 
 /** Data sesi yang juga dipakai tanpa sinyal; dibaca ulang setelah profil atau kontak diubah. */
-function takeSession(s) {
+export function takeSession(s) {
   setCsrf(s.csrf);
   syncClock(s.server_now);
   Object.assign(S, { setup: s.setup_needed === true, online: true, bodyNote: s.body_photo_note || "", birth: s.birth_date || null, contacts: s.emergency_contacts || "", me: s.me, caregivers: s.caregivers, tz: s.timezone, error: "" });
@@ -203,7 +298,7 @@ function takeSession(s) {
   writeJson("fams.birth", S.birth);
   writeJson("fams.contacts", S.contacts);
 }
-function acceptSession(s) {
+export function acceptSession(s) {
   takeSession(s);
   S.phase = s.me ? "ready" : "who";
   forceRender();
@@ -219,9 +314,10 @@ async function boot() {
   // HP yang sudah dikenal langsung bisa mencatat; sesi diperiksa sambil jalan
   if (S.me) S.phase = "ready";
   S.home = savedHome();
-  chat.showWaiting();
   repaint();
   shortcut();
+  // HP yang sudah masuk: data Beranda diminta bersamaan dengan sesinya, tidak bergiliran. Ada catatan yang menunggu: kirim dulu.
+  if (S.me && page() === "home" && !queue.list().length) early = call("/api/home").catch(() => null);
   try {
     await acceptSession(await call("/api/session", { timeout: 8000 }));
   } catch (e) {
@@ -255,7 +351,7 @@ onDelivered((item, reply) => {
 
 const todayHere = () => new Date(now() * 1000).toLocaleDateString("en-CA", { timeZone: S.tz });
 
-async function record(kind, at, data, stock = false) {
+export async function record(kind, at, data, stock = false) {
   if (sheet.isOpen()) sheet.set({ busy: true, error: "" }); // tebakan di Beranda mencatat tanpa lembar
   const done = await queue.submit(kind, data, { occurredAt: at, actor: S.me });
   if (done.state === "refused") {
@@ -279,25 +375,11 @@ async function record(kind, at, data, stock = false) {
   const said = () => toast(`Tercatat: ${[d.title, d.detail].filter(Boolean).join(", ")}`, { run: () => changeEvent(done.reply.event_id, done.reply.rev, "delete", {}, "Catatan dibatalkan") });
   said();
   refreshAgain();
-  if (stock && kind === "bottle" && data.milk === "ASIP" && S.home?.stock?.ml) askStock(done.reply.event_id, said);
-}
-
-/** Botol sudah tersimpan; stoknya baru berkurang setelah pengguna memilih dan memastikan wadahnya. */
-async function askStock(id, after) {
-  try {
-    const s = await get(`/api/stock?event=${id}`);
-    if (sheet.isOpen()) return;
-    if (!s.need || !s.items.length) return after ? undefined : toast(s.need ? "Stok kosong." : "Catatan botolnya sudah dihapus.");
-    sheet.open("stockuse", { event: id, items: s.items, note: s.note, need: s.need, picked: s.items.filter((i) => i.taken).map((i) => i.id), after });
-    return undefined;
-  } catch (e) {
-    toast(e.network ? "Botol tersimpan. Stok belum berkurang, butuh sinyal." : trouble(e, { quiet: true }));
-    return undefined;
-  }
+  if (stock && kind === "bottle" && data.milk === "ASIP" && S.home?.stock?.ml) more().then((m) => m.askStock(done.reply.event_id, said)).catch(() => {});
 }
 
 /** Perintah yang butuh server saat itu juga (timer, obat, koreksi). */
-async function command(path, body, message) {
+export async function command(path, body, message) {
   if (F().busy) return null;
   if (sheet.isOpen()) sheet.set({ busy: true, error: "" });
   try {
@@ -311,7 +393,7 @@ async function command(path, body, message) {
     if (e.code === "confirm_required") {
       const { reasons, last_at, last_by } = e.data;
       if (sheet.isOpen()) sheet.set({ busy: false, reasons, last_at, last_by });
-      else lastConfirm = { reasons, last_at, last_by };
+      else S.confirm = { reasons, last_at, last_by };
       return null;
     }
     const text = trouble(e, { quiet: sheet.isOpen() });
@@ -322,51 +404,31 @@ async function command(path, body, message) {
     refreshAgain();
   }
 }
-const F = () => (sheet.isOpen() ? sheet.F : {});
+export const F = () => (sheet.isOpen() ? sheet.F : {});
 
-async function changeEvent(id, rev, action, extra, message) {
+export async function changeEvent(id, rev, action, extra, message) {
   const out = await command(`/api/events/${id}/${action}`, { rev, ...extra });
   if (!out) return;
   toast(message, action === "delete" ? { label: "Kembalikan", run: () => changeEvent(id, out.rev, "restore", {}, "Catatan dikembalikan") } : undefined);
 }
 
-const findEvent = (id) => [...(S.medlog?.events || []), ...(S.days[S.date]?.events || []), ...(S.home?.recent || [])].find((e) => e.id === Number(id));
-const findMed = (id) => S.meds?.meds.find((m) => m.id === Number(id));
+/** Perintah tanpa lembar, dengan pesan dari server. */
+export const change = (path, body) => command(path, body, (out) => out.message);
+
+export const findEvent = (id) => [...(S.medlog?.events || []), ...(S.days[S.date]?.events || []), ...(S.home?.recent || [])].find((e) => e.id === Number(id));
 
 function goDay(step) {
-  const today = S.home?.today;
+  const today = S.today || S.home?.today;
   if (!today || !S.date) return;
   const next = shiftDay(S.date, step);
   if (next > today) return;
   S.date = next;
-  repaint();
-  refreshing = null;
-  refresh();
+  reload();
 }
-
-async function leave(path, text) {
-  sheet.set({ busy: true, error: "" });
-  try {
-    await post(path);
-  } catch (e) {
-    if (e.status !== 401) return sheet.set({ busy: false, error: e.network ? "Butuh sinyal untuk keluar dengan aman." : e.message });
-  }
-  forgetEverything();
-  setCsrf("");
-  sheet.close();
-  S.phase = "login";
-  location.hash = "#/home";
-  forceRender();
-  toast(text);
-}
-const unsent = () => {
-  const bits = [[queue.list().length, "catatan"], [uploads.list().length, "foto atau video"]].filter(([n]) => n).map(([n, what]) => `${n} ${what}`);
-  return bits.length ? ` ${bits.join(" dan ")} belum terkirim dan akan ikut terhapus.` : "";
-};
 
 const DIAPER = { wet: ["yes", "no"], both: ["yes", "yes"], poo: ["unknown", "yes"] };
 
-const actions = {
+export const actions = {
   quick: () => sheet.open("quick"),
   open: (el) => {
     const name = el.dataset.sheet;
@@ -387,11 +449,14 @@ const actions = {
     const [min, max] = sheet.LIMITS[field];
     sheet.set({ [field]: Math.min(max, Math.max(min, Math.round((sheet.F[field] + Number(step)) * 10) / 10)) });
   },
-  next: (el) => {
-    const n = S.home.next[Number(el.dataset.id)];
-    if (n.do === "log") return record(n.kind, now(), n.data, S.home.auto.stock);
+  /** Tombol sekali ketuk di kartu Beranda. Semuanya bisa diurungkan dari pesannya. */
+  now: (el) => {
+    const { kind, side } = el.dataset;
+    if (kind === "bottle") return record("bottle", now(), S.home.usual, S.home.auto.stock);
+    if (kind === "diaper") return record("diaper", now(), { wet: "yes", stool: "no" });
+    if (!S.online) return toast("Timer butuh sinyal. Catat jam mulai dan selesainya nanti.");
     el.disabled = true;
-    return command("/api/timer", { kind: n.kind, op: n.op, side: n.side }, "Timer dimulai").then((out) => out && undoStart(n.kind));
+    return command("/api/timer", { kind, op: "start", side }, "Timer dimulai").then((out) => (out ? undoStart(kind) : (el.disabled = false)));
   },
   save: () => {
     let entry;
@@ -434,138 +499,20 @@ const actions = {
     if (event) sheet.open("event", { event });
   },
   "event-delete": () => changeEvent(sheet.F.event.id, sheet.F.event.rev, "delete", {}, "Catatan dihapus"),
-  "event-edit": () => sheet.open("edit", fill.editStart(sheet.F.event)),
-  "event-photo": async () => {
-    const { id } = sheet.F.event;
-    try {
-      const found = await get(`/api/memories?event=${id}`);
-      if (!found.items.length) return sheet.set({ error: "Foto ini tidak ada di Album." });
-      S.album ??= found;
-      return openMemory(found.items[0]);
-    } catch (e) {
-      return sheet.set({ error: trouble(e, { quiet: true }) });
-    }
-  },
-  "form-save": async () => {
-    const name = sheet.F.name;
-    if (name === "pin") return changePin();
-    let req;
-    try {
-      req = fill.requests[name]();
-    } catch (e) {
-      return sheet.showError(e);
-    }
-    const out = await command(req.path, req.body, (o) => o.message);
-    if (!out) return undefined;
-    // Daftar "Lengkapi dulu" langsung benar, tanpa menunggu sesi dibaca ulang
-    if (name === "caregiver" && out.id) S.caregivers = [...S.caregivers, { id: out.id, name: req.body.name }];
-    if (name === "baby") S.setup = false;
-    if (name === "contacts") S.contacts = req.body.text.trim();
-    if (["baby", "contacts", "caregiver"].includes(name)) await rereadSession();
-    // Koreksi yang mengenai tanda bahaya memunculkan peringatan yang sama seperti saat mencatat
-    if (out.alert) sheet.open("alert", { text: out.alert });
-    else if (out.ask_stock) askStock(out.event_id);
-    return undefined;
-  },
-  "open-baby": () => withFamily((f) => sheet.open("baby", fill.babyStart(f.baby))),
-  "open-contacts": () => withFamily((f) => sheet.open("contacts", { c_text: f.contacts })),
-  "open-person": (el) => withFamily((f) => {
-    const person = f.caregivers.find((c) => c.id === Number(el.dataset.id)) || null;
-    if (person && !person.active) return change(`/api/caregivers/${person.id}`, { active: true }).then(rereadSession);
-    return sheet.open("caregiver", { person, p_name: person?.name || "", p_tele: "" });
-  }),
-  "person-active": async () => {
-    const { person } = sheet.F;
-    const out = await command(`/api/caregivers/${person.id}`, { active: false });
-    if (!out) return;
-    await rereadSession();
-    toast(out.message, { label: "Aktifkan lagi", run: () => change(`/api/caregivers/${person.id}`, { active: true }).then(rereadSession) });
-  },
-  "open-pin": () => sheet.open("pin", { pin_old: "", pin_new: "", pin_again: "" }),
-  "open-med": () => sheet.open("medform", fill.medStart()),
-  "open-medmenu": (el) => sheet.open("medmenu", { med: findMed(el.dataset.id) }),
-  "med-resume": (el) => {
-    const m = findMed(el.dataset.id);
-    return change(`/api/meds/${m.id}/edit`, { rev: m.rev, status: "active" });
-  },
-  "med-menu": async (el) => {
-    const { med } = sheet.F;
-    const op = el.dataset.op;
-    if (op === "edit") return sheet.open("medform", fill.medStart(med));
-    if (op === "history") {
-      sheet.close();
-      S.medlog = null;
-      location.hash = `#/medlog?${med.id}`;
-      return undefined;
-    }
-    const out = await command(`/api/meds/${med.id}/edit`, { rev: med.rev, status: op });
-    if (!out) return undefined;
-    await refreshing;
-    const back = med.ended ? "ended" : med.paused ? "paused" : "active";
-    return toast(out.message, { run: () => change(`/api/meds/${med.id}/edit`, { rev: findMed(med.id)?.rev, status: back }) });
-  },
-  "time-add": () => {
-    if (!sheet.F.new_time) return sheet.set({ error: "Pilih jamnya dulu." });
-    return sheet.set({ times: [...new Set([...sheet.F.times, sheet.F.new_time])].sort(), new_time: "", error: "" });
-  },
-  "time-drop": (el) => sheet.set({ times: sheet.F.times.filter((t) => t !== el.dataset.value) }),
-  "open-measure": (el) => sheet.open("measureform", fill.measureStart(S.growth?.measurements.find((m) => m.id === Number(el.dataset.id)))),
-  "measure-delete": async () => {
-    const { m } = sheet.F;
-    const out = await command(`/api/measurements/${m.id}/delete`, { rev: m.rev });
-    if (out) toast(out.message, { label: "Kembalikan", run: () => change(`/api/measurements/${m.id}/restore`, { rev: out.rev }) });
-  },
-  "open-visit": () => sheet.open("visitform", fill.visitStart()),
-  visit: (el) => sheet.open("visitmenu", { v: S.growth.appointments.find((a) => a.id === Number(el.dataset.id)) }),
-  "visit-menu": async (el) => {
-    const { v } = sheet.F;
-    const op = el.dataset.op;
-    if (op === "edit") return sheet.open("visitform", fill.visitStart(v));
-    const out = await command(`/api/visits/${v.id}/${op}`, { rev: v.rev });
-    if (!out) return undefined;
-    const back = v.status === "completed" ? "done" : "reopen";
-    return toast(out.message, op === "reopen" ? undefined : { label: op === "cancel" ? "Kembalikan" : "Urungkan", run: () => change(`/api/visits/${v.id}/${back}`, { rev: out.rev }) });
-  },
-  "to-meds": () => (S.healthTab = "med"),
-  med: (el) => {
-    const med = findMed(el.dataset.id);
-    if (!med) return;
-    const op = el.dataset.op;
-    if (op === "taken" && med.recipient_type !== "baby") {
-      command(`/api/meds/${med.id}/taken`, { rev: med.rev, occurred_at: now() }, "Dosis dicatat").then((out) => {
-        // Ada catatan yang baru: minta kepastian lewat lembar
-        if (!out && !sheet.isOpen() && S.online && S.phase === "ready" && lastConfirm) sheet.open("taken", { med, ...lastConfirm });
-        lastConfirm = null;
-      });
-    } else sheet.open("taken", { med, when: op === "other" ? "clock" : 0 });
-  },
-  "med-taken": () => {
-    const { med, reasons = [] } = sheet.F;
-    const at = sheet.chosenTime();
-    if (!at) return sheet.set({ error: "Isi jamnya dulu." });
-    const confirmed = [...new Set([...reasons, ...(med.recipient_type === "baby" ? ["baby"] : [])])];
-    return command(`/api/meds/${med.id}/taken`, { rev: med.rev, occurred_at: at, confirmed }, "Dosis dicatat");
-  },
   "log-tab": (el) => {
     S.logTab = el.dataset.value;
-    repaint();
-    refreshing = null; // data tab lama yang masih dimuat tidak boleh menahan tab baru
-    refresh();
+    reload();
   },
   "health-tab": (el) => {
     S.healthTab = el.dataset.value;
-    repaint();
-    refreshing = null; // data tab lama yang masih dimuat tidak boleh menahan tab baru
-    refresh();
+    reload();
   },
   "day-step": (el) => goDay(Number(el.dataset.step)),
   "open-day": (el) => {
     S.logTab = "day";
     S.date = el.dataset.date;
-    repaint();
     window.scrollTo(0, 0);
-    refreshing = null; // data tab lama yang masih dimuat tidak boleh menahan tab baru
-    refresh();
+    reload();
   },
   "more-days": async () => {
     const h = S.history;
@@ -591,210 +538,25 @@ const actions = {
   },
   identity: async (el) => {
     try {
-      await acceptSession(await post("/api/identity", { user_id: Number(el.dataset.id) }));
-      location.hash = "#/home";
+      const s = await post("/api/identity", { user_id: Number(el.dataset.id) });
+      location.hash = "#/home"; // sebelum data dimuat, supaya tidak menarik pengguna yang sudah pindah halaman
+      await acceptSession(s);
     } catch (e) {
       toast(trouble(e, { quiet: true }));
     }
   },
   reboot: boot,
-  print: () => window.print(),
-  export: async () => {
-    try {
-      const blob = await (await download("/api/export/csv?period=30d")).blob();
-      await giveFile(new File([blob], `catatan-${S.home?.today || "30-hari"}.csv`, { type: "text/csv" }));
-    } catch (e) {
-      if (e.name !== "AbortError") trouble(e.name === "ApiError" || e.status !== undefined ? e : new Error("Berkas belum bisa disimpan."));
-    }
-  },
   install: async () => {
     await S.install?.prompt();
     S.install = null;
     repaint();
   },
-  logout: () => sheet.open("confirm", { heading: "Keluar dari HP ini?", text: `Nama dan antrean di HP ini dihapus.${unsent()}`, go: "logout-go", label: "Keluar" }),
-  "logout-go": () => leave("/api/logout", "Sudah keluar"),
-  revoke: () => sheet.open("confirm", { heading: "Keluarkan semua HP?", text: `Semua HP dan browser, termasuk ini, harus memasukkan PIN lagi.${unsent()}`, go: "revoke-go", label: "Keluarkan semua" }),
-  "revoke-go": () => leave("/api/devices/revoke", "Semua HP sudah dikeluarkan"),
-  "photo-read": () => usePhoto({ read: true }),
-  "photo-save": () => usePhoto({ save: true }),
-  "photo-both": () => usePhoto({ save: true, read: true }),
-  "kia-row": (el) => sheet.useRow(Number(el.dataset.value)),
-  "manual-form": (el) => sheet.set({ form: { type: el.dataset.value }, error: "" }),
-  "save-reading": async () => {
-    let entry;
-    try {
-      entry = sheet.readingEntry();
-    } catch (e) {
-      return sheet.showError(e);
-    }
-    if (entry.record) return record(entry.record, now(), entry.data);
-    if (entry.moment) {
-      archive(sheet.F.file, entry.moment.category, { title: entry.moment.title, keywords: entry.moment.keywords });
-      sheet.close();
-      return toast("Foto dikirim ke Album");
-    }
-    const out = await command(entry.path, entry.data, (o) => o.message);
-    if (out) chat.addNote("Foto dibaca", `Tersimpan: ${out.message}`);
-    return forceRender();
-  },
-  "add-files": () => {
-    const { files, category, title } = sheet.F;
-    if (!category) return sheet.set({ error: "Pilih dulu jenis fotonya." });
-    for (const f of files) archive(f, category, { title: files.length === 1 ? (title || "").trim() : "" });
-    sheet.close();
-    return toast(`${files.length} berkas dikirim ke Album`);
-  },
-  "upload-retry": (el) => uploads.retry(el.dataset.id),
-  "upload-drop": (el) => uploads.drop(el.dataset.id),
-  memory: (el) => {
-    const m = [...(S.album?.items || []), ...(S.album?.on_this_day || [])].find((x) => x.id === el.dataset.id);
-    if (m) openMemory(m);
-  },
-  "memory-save": async () => {
-    const { memory, e_title, e_words, e_date, e_kind } = sheet.F;
-    await command(memory.old ? `/api/memories/old/${memory.event_id}/edit` : `/api/memories/${memory.id}/edit`, { title: e_title, keywords: e_words, taken_on: e_date, category: e_kind }, "Kenangan diperbarui");
-  },
-  "memory-remove": async () => {
-    const { memory } = sheet.F;
-    const out = await command(`/api/memories/event/${memory.event_id}/remove`, {});
-    if (out) toast(out.message, { label: "Kembalikan", run: () => change(`/api/memories/event/${memory.event_id}/restore`, {}) });
-  },
-  "album-more": async () => {
-    const a = S.album;
-    try {
-      const next = await get(`/api/memories?q=${encodeURIComponent(S.albumQuery)}&page=${Math.ceil(a.items.length / 60)}`);
-      a.items.push(...next.items);
-      a.more = next.more;
-    } catch (e) {
-      trouble(e);
-    }
-    repaint();
-  },
-  "album-clear": () => {
-    S.albumQuery = "";
-    S.album = null;
-    forceRender();
-    refresh();
-  },
-  "recap-month": async (el) => {
-    const [y, m] = S.recap.month.split("-").map(Number);
-    const next = new Date(Date.UTC(y, m - 1 + Number(el.dataset.step), 1)).toISOString().slice(0, 7);
-    if (next > (S.home?.today || "9").slice(0, 7)) return;
-    S.recap = { month: next };
-    forceRender();
-    refreshing = null;
-    refresh();
-  },
-  "ask-preset": (el) => talk(el.textContent, { preset: el.dataset.value }),
-  "chat-undo": async (el) => {
-    el.disabled = true;
-    try {
-      await chat.change(el.dataset.id, "undo");
-      toast("Diurungkan");
-    } catch (e) {
-      toast(trouble(e, { quiet: true }));
-    }
-    if (F().name === "reply") sheet.set({});
-    refreshAgain();
-  },
-  "chat-save": async (el) => {
-    el.disabled = true;
-    try {
-      const m = await chat.change(el.dataset.id, "save");
-      navigator.vibrate?.(12);
-      if (F().name === "reply") {
-        sheet.close();
-        saidDone(m);
-      }
-    } catch (e) {
-      toast(trouble(e, { quiet: true }));
-      if (e.status === 409) chat.skip(el.dataset.id);
-    }
-    refreshAgain();
-  },
-  "chat-skip": (el) => {
-    chat.skip(el.dataset.id);
-    if (F().name === "reply") sheet.close();
-  },
-  "chat-drop": (el) => chat.dropWaiting(el.dataset.id),
-  "chat-clear": async () => {
-    await change("/api/chat/clear", {});
-    S.chat = [];
-    forceRender();
-  },
   "card-close": (el) => {
     writeJson("fams.closed", [...readJson("fams.closed", []), el.dataset.id].slice(-40));
     repaint();
   },
-  "late-finish": (el) => sheet.open("latefinish", { timer: S.home.timers.find((t) => t.kind === el.dataset.kind), late_end: toLocalInput(now(), S.tz) }),
-  "recap-open": (el) => (S.recap = { month: el.dataset.month }),
-  "open-stock": () => sheet.open("stockform", { s_ml: "", s_at: toLocalInput(now(), S.tz), s_place: "" }),
-  "stock-use": (el) => {
-    if (sheet.isOpen()) sheet.close();
-    return askStock(Number(el.dataset.id));
-  },
-  "stock-pick": (el) => {
-    const id = Number(el.dataset.id);
-    const { picked, need } = sheet.F;
-    // Wadah kedua hanya menambah bila yang pertama kurang; selain itu menggantikan, supaya yang tersorot selalu yang diambil
-    const enough = picks().reduce((n, p) => n + p.ml, 0) >= need - 0.05;
-    sheet.set({ picked: picked.includes(id) ? picked.filter((x) => x !== id) : enough ? [id] : [...picked, id], error: "" });
-  },
-  "stock-use-go": async () => {
-    const { event: id } = sheet.F;
-    const out = await command("/api/stock/use", { event_id: id, picks: picks().map(({ i, ml }) => ({ id: i.id, rev: i.rev, ml })) });
-    if (out) toast(out.message, out.used ? { run: () => change("/api/stock/use", { event_id: id, picks: [] }) } : undefined);
-  },
-  "stock-use-no": () => {
-    const { after } = sheet.F;
-    sheet.close();
-    after?.();
-  },
-  "stock-item": (el) => sheet.open("stockitem", { item: S.stock.items.find((i) => i.id === Number(el.dataset.id)) }),
-  "stock-move": (el) => change(`/api/stock/${sheet.F.item.id}/move`, { rev: sheet.F.item.rev, place: el.dataset.value }),
-  "stock-discard": async () => {
-    const { item } = sheet.F;
-    const out = await command(`/api/stock/${item.id}/discard`, { rev: item.rev });
-    if (out) toast(out.message, { label: "Kembalikan", run: () => change(`/api/stock/${item.id}/restore`, { rev: out.rev }) });
-  },
-  vaccine: (el) => {
-    const dose = S.vaccines.doses.find((d) => d.id === el.dataset.id);
-    sheet.open("vaccine", { dose, given_on: dose.given_on || "", v_where: dose.place, v_product: dose.product });
-  },
-  "vaccine-empty": () => change(`/api/vaccines/${sheet.F.dose.id}`, { rev: sheet.F.dose.rev, given_on: "" }),
-  "auto-toggle": async (el) => {
-    const key = el.dataset.id;
-    const out = await command("/api/auto", { changes: { [key]: !S.home.auto[key] } });
-    if (out) S.home.auto = out.auto;
-    repaint();
-  },
-  "keep-toggle": () => {
-    writeJson("fams.keep", !readJson("fams.keep", true));
-    if (S.home) keepHome(S.home);
-    repaint();
-  },
-  "report-pdf": async (el) => {
-    el.disabled = true;
-    try {
-      const blob = await (await download("/api/report.pdf")).blob();
-      await giveFile(new File([blob], `ringkasan-${S.home?.today || "7-hari"}.pdf`, { type: "application/pdf" }));
-    } catch (e) {
-      if (e.name !== "AbortError") trouble(e.name === "ApiError" || e.status !== undefined ? e : new Error("PDF belum bisa dibuat."));
-    }
-    el.disabled = false;
-  },
+  retry: () => reload(),
 };
-let lastConfirm = null;
-
-/** iPhone yang aplikasinya terpasang tidak punya tombol unduh; lembar bagikan bisa mengirim atau menyimpan ke Berkas. */
-async function giveFile(file) {
-  if (matchMedia("(pointer: coarse)").matches && navigator.canShare?.({ files: [file] })) return navigator.share({ files: [file] });
-  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(file), download: file.name });
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-  return undefined;
-}
 
 /** Timer yang baru dimulai dari Beranda bisa langsung dibatalkan. */
 async function undoStart(kind) {
@@ -808,179 +570,7 @@ async function undoStart(kind) {
   });
 }
 
-// --- Asisten ---
-
-const saidDone = (m) => toast(`Tersimpan: ${chat.savedLines(m.done || { events: [], timers: [] }).join("; ") || m.saved || "selesai"}`, m.can_undo ? { run: () => actions["chat-undo"]({ dataset: { id: m.id } }) } : undefined);
-
-/** Kirim ke asisten dari mana pun. Di Beranda hasilnya muncul sebagai pesan pendek atau lembar, bukan pindah halaman. */
-async function talk(text, opts = {}) {
-  const here = page();
-  if (here === "ask") requestAnimationFrame(() => window.scrollTo(0, document.body.scrollHeight));
-  let m;
-  try {
-    m = await chat.send(text, { ...opts, onStart: () => here !== "ask" && toast("Asisten sedang menyiapkan. Boleh ditinggal.") });
-  } catch (e) {
-    return toast(trouble(e, { quiet: true }));
-  }
-  if (!m) {
-    S.online = false;
-    repaint();
-    return here === "ask" ? undefined : toast("Tersimpan di HP dengan jam sekarang, menunggu sinyal");
-  }
-  if (m.alert) sheet.open("alert", { text: [m.alert, m.note].filter(Boolean).join("\n\n") });
-  if (m.done) refreshAgain();
-  if (page() === "ask") {
-    requestAnimationFrame(() => document.querySelector(`[data-turn="${m.id}"]`)?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
-    return undefined;
-  }
-  if (m.done) {
-    saidDone(m);
-    // Satu botol saja yang langsung ditanyakan; sisanya lewat tombol di obrolan
-    if (m.done.ask_stock?.length && !m.alert) await askStock(m.done.ask_stock[0], () => saidDone(m));
-    return undefined;
-  }
-  // Lembar lain yang sedang dipakai tidak ditimpa
-  if (!sheet.isOpen() && m.text) return sheet.open("reply", { id: m.id });
-  return undefined;
-}
-
-/** Perintah tanpa lembar, dengan pesan dari server. */
-const change = (path, body) => command(path, body, (out) => out.message);
-
-async function rereadSession() {
-  try {
-    takeSession(await call("/api/session"));
-  } catch (e) {
-    trouble(e, { quiet: true });
-  }
-  repaint();
-}
-
-/** Data keluarga selalu dibaca ulang sebelum diubah, supaya tidak menimpa perubahan pasangan. */
-async function withFamily(open) {
-  try {
-    S.family = await get("/api/settings");
-    return open(S.family);
-  } catch (e) {
-    return toast(trouble(e, { quiet: true }));
-  }
-}
-
-async function changePin() {
-  const { pin_old, pin_new, pin_again } = sheet.F;
-  if (pin_new !== pin_again) return sheet.set({ error: "PIN baru yang diulang tidak sama." });
-  sheet.set({ busy: true, error: "" });
-  try {
-    const s = await post("/api/pin", { old: pin_old, new: pin_new });
-    sheet.close();
-    await acceptSession(s);
-    return toast("PIN diganti. HP lain perlu masuk lagi.");
-  } catch (e) {
-    const text = e.code === "locked" ? `Terlalu banyak salah. Coba lagi ${Math.ceil(e.data.retry_after / 60)} menit lagi.` : e.network ? "Butuh sinyal untuk ini." : trouble(e, { quiet: true });
-    return sheet.isOpen() ? sheet.set({ busy: false, error: text }) : undefined;
-  }
-}
-
-function openMemory(m) {
-  sheet.open("memory", { memory: m, e_title: m.title, e_words: m.keywords, e_date: m.date, e_kind: m.category });
-  if (!m.thumb) return;
-  // Gambar kecil tampil dulu, lalu diganti yang jelas begitu siap
-  const big = Object.assign(new Image(), { className: "shot big", alt: m.title || m.category_label });
-  big.onload = () => sheet.isOpen() && sheet.F.memory === m && $("sheet").querySelector(".shot-slot")?.replaceChildren(big);
-  big.src = `/api/memories/${m.id}/view`;
-}
-
-/** Salinan kecil untuk AI saja. Berkas asli tidak pernah dikecilkan sebelum masuk arsip. */
-async function smaller(file, MAX, quality) {
-  try {
-    const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
-    const k = Math.min(1, MAX / Math.max(bmp.width, bmp.height));
-    const canvas = Object.assign(document.createElement("canvas"), { width: Math.round(bmp.width * k), height: Math.round(bmp.height * k) });
-    canvas.getContext("2d").drawImage(bmp, 0, 0, canvas.width, canvas.height);
-    bmp.close();
-    const blob = await new Promise((ok) => canvas.toBlob(ok, "image/jpeg", quality));
-    if (blob) return blob;
-  } catch {
-    // jatuh ke pesan di bawah
-  }
-  throw new Error("Browser ini tidak bisa membuka format fotonya.");
-}
-
-// --- Foto: pilih, simpan, baca ---
-
-const ARCHIVE = { number: "susu_kontrol", kia: "obat_kia", label: "obat_kia", bottle: "susu_kontrol", moment: "harian", diaper: "popok", skin: "kesehatan" };
-
-function pickPhoto(file) {
-  if (!file) return;
-  if (F().preview) URL.revokeObjectURL(F().preview);
-  sheet.open("photo", { file, preview: URL.createObjectURL(file), kind: "", busy: false });
-}
-
-thumbWith((file) => smaller(file, 480, 0.75));
-/** Hanya bila sakelarnya dihidupkan, hanya foto momen yang belum berjudul. Gagal = dibiarkan tanpa judul. */
-async function nameMoment(item) {
-  const { file, meta, id } = item;
-  if (!S.home?.auto?.photo_titles || meta.title || !["harian", "milestone"].includes(meta.category) || !typeOf(file).startsWith("image/")) return;
-  try {
-    const form = new FormData();
-    form.append("kind", "moment");
-    form.append("photo", await smaller(file, 1568, 0.88), "foto.jpg");
-    const r = await call("/api/photo/read", { method: "POST", form, timeout: 25000 });
-    if (r.form?.type !== "moment" || !r.form.title) return;
-    await post(`/api/memories/${id}/edit`, { client_id: newId(), title: r.form.title, keywords: r.form.keywords.join(", "), category: r.form.category === "milestone" ? "milestone" : meta.category, taken_on: meta.taken_on });
-    if (page() === "photos") refreshAgain();
-  } catch {
-    // foto aslinya sudah aman; judul bisa diisi kapan saja
-  }
-}
-onArchived((item) => {
-  nameMoment(item);
-  toast(item.meta.title ? `Tersimpan di Album: ${item.meta.title}` : "Foto asli tersimpan di Album");
-  if (page() === "photos") refreshAgain();
-});
-
-/** Tanggal ambil dari berkas; HP tanpa keterangan memberi tanggal hari ini. */
-function takenOn(file) {
-  const today = S.home?.today || new Date().toISOString().slice(0, 10);
-  const day = new Date(file.lastModified || Date.now()).toLocaleDateString("en-CA", { timeZone: S.tz });
-  return day > today ? today : day;
-}
-const archive = (file, category, extra = {}) => uploads.add(file, { category, title: "", keywords: "", taken_on: takenOn(file), keep: true, ...extra });
-
-/** save dan read dipilih pengguna untuk foto ini saja. */
-async function usePhoto({ save, read }) {
-  const { file, kind } = sheet.F;
-  if (read && !kind) return sheet.set({ error: "Pilih dulu apa yang mau dibaca." });
-  // Judul momen baru ada setelah dibaca, jadi penyimpanannya menyusul di lembar hasil
-  const later = save && read && kind === "moment";
-  if (save && !later) archive(file, ARCHIVE[kind] || "harian");
-  if (!read) {
-    sheet.close();
-    return toast("Foto dikirim ke Album. Boleh ditutup, nanti dilanjutkan.");
-  }
-  sheet.set({ busy: "Membaca foto…", error: "" });
-  let result;
-  try {
-    const form = new FormData();
-    form.append("kind", kind);
-    form.append("photo", await smaller(file, 1568, 0.88), "foto.jpg");
-    result = await call("/api/photo/read", { method: "POST", form, timeout: 25000 });
-  } catch (e) {
-    // Teks wajib untuk foto popok dan kulit tetap tampil walau server tidak menjawab
-    const body = kind === "diaper" || kind === "skin";
-    const notes = body ? [T.unreadable, T.bodyWatch, ...(kind === "skin" ? [T.skinYellow] : [])] : [];
-    result = {
-      ok: false, why: "failed", kind, cards: [], notes, message: e.network ? "" : e.message,
-      sources: body ? [...T.bodySources, ...(kind === "skin" ? T.skinSources.filter((x) => !T.bodySources.some((y) => y.url === x.url)) : [])] : [],
-      help: body ? [T.callHelp, contactsLine(S.contacts)] : [],
-    };
-    if (e.network || e.status === 401) trouble(e, { quiet: true });
-  }
-  if (sheet.isOpen()) sheet.set({ ...sheet.startReading(result), name: "reading", busy: false, saveToDrive: later });
-  return undefined;
-}
-
-const forms = {
+export const forms = {
   login: async (form) => {
     const button = form.querySelector("button");
     button.disabled = true;
@@ -1004,68 +594,48 @@ const forms = {
       forceRender();
     }
   },
-  search: (form) => {
-    S.albumQuery = form.q.value.trim();
-    S.album = null;
-    document.activeElement?.blur();
-    forceRender();
-    refreshing = null;
-    refresh();
-  },
-  recap: async (form) => {
-    const text = form.text.value.trim();
-    const out = await command("/api/recap", { month: S.recap.month, text }, "Rekap tersimpan");
-    if (!out) return;
-    S.recap = { ...S.recap, text, dirty: false, approved_by: S.me?.name || "Anda" };
-    forceRender();
-  },
-  ask: (form) => {
-    const q = form.q.value.trim();
-    if (!q) return;
-    form.reset();
-    talk(q);
-  },
-  story: (form) => {
-    const q = form.q.value.trim();
-    if (!q) return form.q.focus();
-    form.reset();
-    form.q.blur();
-    return talk(q);
-  },
 };
 
 // --- Peristiwa ---
 
-document.addEventListener("click", (ev) => {
-  if (ev.target === $("sheet")) return sheet.close(); // ketuk di luar lembar
+// Ketukan kedua dalam setengah detik di halaman adalah ketuk ganda, bukan catatan kedua. Lembar punya penjaganya sendiri (`busy`).
+const REPEAT = new Set(["day-step", "recap-month", "auto-toggle", "keep-toggle", "theme"]);
+let lastTap = ["", 0];
+document.addEventListener("click", async (ev) => {
+  if (ev.target === $("sheet")) return sheet.leave(); // ketuk di luar lembar
   const el = ev.target.closest("[data-act]");
-  if (el && !el.disabled) actions[el.dataset.act]?.(el, ev);
-  return undefined;
+  if (!el || el.disabled) return undefined;
+  const { act } = el.dataset;
+  const key = [act, el.dataset.id, el.dataset.kind, el.dataset.op, el.dataset.value].join();
+  if (!sheet.isOpen() && !REPEAT.has(act) && key === lastTap[0] && ev.timeStamp - lastTap[1] < 500) return undefined;
+  lastTap = [key, ev.timeStamp];
+  if (!actions[act] && !(await loadedMore())) return undefined;
+  return actions[act]?.(el, ev);
 });
-document.addEventListener("submit", (ev) => {
+const loadedMore = () => more().then(() => true, () => void toast("Bagian ini belum termuat. Coba lagi saat tersambung."));
+document.addEventListener("submit", async (ev) => {
   ev.preventDefault();
-  forms[ev.target.dataset.form]?.(ev.target);
+  const name = ev.target.dataset.form;
+  if (forms[name] || (await loadedMore())) forms[name]?.(ev.target);
 });
 $("sheet").addEventListener("input", (ev) => {
   const el = ev.target;
-  if (el.name) sheet.F[el.name] = el.type === "checkbox" ? el.checked : el.value;
+  if (el.name) Object.assign(sheet.F, { [el.name]: el.type === "checkbox" ? el.checked : el.value, ...(el.type === "checkbox" ? {} : { dirty: true }) });
   if ("weight" in el.dataset) $("sheet").querySelector(`[data-weight-of="${el.name}"]`).textContent = weightHint(el.value);
   if ("redraw" in el.dataset) sheet.set({});
   if (el.dataset.tick) $("sheet").querySelector(`[name="ok_${el.dataset.tick}"]`).checked = sheet.F[`ok_${el.dataset.tick}`] = false; // isi berubah, cek ulang
 });
-document.addEventListener("change", (ev) => {
-  if (ev.target.dataset.pick !== "photo") return;
-  pickPhoto(ev.target.files[0]);
+document.addEventListener("change", async (ev) => {
+  const { pick } = ev.target.dataset;
+  if (!pick) return;
+  const files = [...ev.target.files];
   ev.target.value = "";
+  if (!files.length || !(await loadedMore())) return;
+  if (pick === "photo") extra.pickPhoto(files[0]);
+  else sheet.open("addphotos", { files, category: "", title: "" });
 });
 $("sheet").addEventListener("close", () => {
   if (sheet.F.preview) URL.revokeObjectURL(sheet.F.preview);
-});
-$("app").addEventListener("change", (ev) => {
-  if (ev.target.dataset.pick !== "album") return;
-  const files = [...ev.target.files];
-  ev.target.value = "";
-  if (files.length) sheet.open("addphotos", { files, category: "", title: "" });
 });
 $("app").addEventListener("input", (ev) => {
   if (ev.target.name === "text" && S.recap) Object.assign(S.recap, { text: ev.target.value, dirty: true });
@@ -1103,9 +673,7 @@ document.addEventListener("touchend", (ev) => {
 $("toast").addEventListener("click", hideToast); // ketuk untuk menutup lebih cepat
 window.addEventListener("hashchange", () => {
   sheet.close();
-  repaint();
-  refreshing = null;
-  refresh();
+  reload();
   shortcut();
 });
 /** Pintasan dari ikon aplikasi: #/home?catat=breast */
@@ -1118,12 +686,13 @@ function shortcut() {
 window.addEventListener("online", reconnect);
 window.addEventListener("offline", () => {
   S.online = false;
+  S.why = "offline";
   repaint();
 });
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) return;
   reconnect();
-  keepAwake(page() === "timer" && Boolean(bigTimer()));
+  keepAwake(page() === "timer" && Boolean(extra?.bigTimer()));
 });
 setInterval(() => !document.hidden && refreshClocks(), 1000);
 setInterval(() => !document.hidden && reconnect(), 30000);
@@ -1152,5 +721,17 @@ if ("serviceWorker" in navigator) {
   }).catch(() => {});
 }
 
+// Keyboard HP menutupi bagian bawah layar tanpa mengubah tinggi halaman; lembar dan kotak tulis ikut naik.
+const eye = window.visualViewport;
+const lift = () => {
+  const kb = Math.max(0, Math.round(window.innerHeight - eye.height - eye.offsetTop));
+  document.documentElement.style.setProperty("--kb", `${kb > 80 && eye.scale < 1.05 ? kb : 0}px`);
+  document.body.classList.toggle("typing", kb > 80 && eye.scale < 1.05);
+};
+eye?.addEventListener("resize", lift);
+eye?.addEventListener("scroll", lift);
+
 uploads.load().then(() => uploads.run());
 boot();
+// Sisanya menyusul setelah layar pertama selesai, supaya halaman lain langsung terbuka
+(window.requestIdleCallback || ((fn) => setTimeout(fn, 600)))(() => more().catch(() => {}), { timeout: 2500 });

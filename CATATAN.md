@@ -24,13 +24,29 @@
 - **Versi 2 (branch `v2`):** penyiapan keluarga, pengasuh, PIN, obat, ukuran, kontrol, dan koreksi semua catatan dari aplikasi. Lembar isian ada di `public/js/forms.js`: satu tampilan dan satu pemeriksa isian per lembar.
 
 - Tombol asisten (`nav()` di `public/js/views.js`) tetap di pojok kanan atas empat layar utama. Dipilih di atas, bukan di atas menu bawah, supaya tidak menutupi tombol Simpan dan Urungkan. Kembali dari obrolan menuju layar asal.
-- **Stok ASI tidak menganjurkan wadah.** Botol tersimpan dulu, lalu lembar `stockuse` (`public/js/care.js`) menanyakan wadahnya tanpa pilihan awal. Stok baru berkurang setelah "Ya, ambil", jadi butuh sinyal; botolnya tidak.
-- Timer besar, stok, vaksin, grafik WHO, ringkasan dokter, dan sakelar otomatis ada di `public/js/care.js`.
+- **Dimuat dua tahap.** Layar pertama hanya `main.js`, `views.js` (masuk, Beranda, Log), `sheets.js`, dan dasarnya. `extra.js` membawa sisanya: `pages.js`, `care.js`, `forms.js`, `photo-sheets.js`, `chat.js`. Diambil begitu layar pertama selesai, dan disimpan service worker, jadi tetap terbuka tanpa sinyal. Modul baru: tambahkan ke daftar `modulepreload` hanya bila dipakai layar pertama; `tests/sw.test.mjs` memeriksanya.
+- **Beranda** berupa empat kartu (menyusui, botol, popok, tidur) dan pompa. Isi kartu membuka lembar lengkap; tombol di bawahnya sekali ketuk dan selalu bisa diurungkan. Kegiatan yang timernya berjalan pindah ke atas, jadi kartunya tidak diulang.
+- **Stok ASI** (`public/js/care.js`): wadah tidak pernah dianjurkan atau terpilih sendiri. Setiap wadah menulis "sampai ..." atau "lewat batas sejak ...". Yang lewat batas saat botolnya diminum membuka peringatan, bukan terambil. Hitungannya di server.
+- **Galat dibedakan** (`trouble()` dan `needSignal()`): HP tanpa internet, server bermasalah, dan permintaan yang ditolak punya kalimat sendiri. "Menunggu sinyal" hanya untuk yang memang tanpa sinyal.
+- **Lembar** bisa digeser ke bawah. Isian yang sudah diketik tidak hilang pada penutupan pertama. Tombol kembali Android ditangani dialog bawaan Chrome (versi 126 ke atas).
+- **Keyboard HP:** `--kb` berisi tinggi keyboard; lembar dan kotak tulis naik mengikutinya.
+- **Ketuk ganda** di halaman dalam setengah detik dihitung sekali. **Tengah malam:** Log pindah ke hari baru bila sebelumnya sedang di hari ini.
+- Timer besar, vaksin per usia, grafik WHO, ringkasan dokter, dan sakelar otomatis juga ada di `public/js/care.js`.
 
-## Terukur (29 Des 2026, data buatan)
+## Terukur (29 Des 2026, data buatan, Chromium, CPU diperlambat 4x)
 
-- Buka pertama 129 KB: 1,8 detik di 4G lambat, 4,6 detik di 3G. Buka lagi 0,2 detik.
-- Kalimat umum tersimpan di bawah 0,1 detik di jaringan lokal. Botol biasa 1 ketukan; popok dan menyusui 2.
+| | Sebelum (`97cb2bc`) | Sesudah |
+|---|---|---|
+| Muatan pertama | 131 KB | 112 KB |
+| Buka pertama, 4G lambat | 1,7-2,0 detik | 1,5-1,7 detik |
+| Buka pertama, 3G | 4,6-4,7 detik | 3,8 detik |
+| Buka lagi sampai Beranda tampil, 4G lambat / 3G | 0,33 / 0,43 detik | 0,36 / 0,44 detik |
+| Buka lagi sampai data terbaru, 4G lambat / 3G | 0,69 / 1,37 detik | 0,56 / 0,90 detik |
+| Ketuk sampai tersimpan, 4G lambat / 3G | 0,29 / 0,58 detik | 0,29 / 0,56 detik |
+| Pindah halaman, pertama / berikutnya | 0,20-0,23 / 0,04 detik | 0,22-0,24 / 0,05 detik |
+
+Tiga baris terakhir sama dalam batas ketelitian ukur. "Buka lagi" dan "ketuk" diukur berselang-seling supaya beban komputernya sama.
+
 - Layar diperiksa di WebKit dan Chromium, 375 dan 430 px, terang dan gelap, huruf 130%: kontras AA, sasaran sentuh, dan isi terpotong tanpa temuan.
 
 ## Belum diuji
@@ -42,4 +58,4 @@
 
 ## Langkah berikutnya
 
-Batas simpan ASI setelah diperiksa, notifikasi push.
+Notifikasi push.

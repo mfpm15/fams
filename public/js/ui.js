@@ -92,7 +92,7 @@ export function totalsLine(t) {
 }
 
 export const segments = (act, chosen, options) =>
-  `<div class="seg" role="tablist">${options
+  `<div class="seg" role="tablist" aria-label="Bagian halaman ini">${options
     .map(([k, label]) => `<button role="tab" aria-selected="${k === chosen}" data-act="${act}" data-value="${k}">${label}</button>`)
     .join("")}</div>`;
 
