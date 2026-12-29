@@ -1,5 +1,5 @@
 // Titik masuk: alur masuk, pengambilan data, dan semua ketukan.
-import { call, newId, post, setCsrf } from "./api.js";
+import { call, download, newId, post, setCsrf } from "./api.js";
 import { clock, shiftDay } from "./format.js";
 import * as sheet from "./sheets.js";
 import { forgetEverything, now, onDelivered, onPaint, queue, readJson, repaint, S, storage, syncClock, writeJson } from "./state.js";
@@ -7,7 +7,7 @@ import { refreshClocks } from "./ui.js";
 import * as views from "./views.js";
 
 const $ = (id) => document.getElementById(id);
-const PAGES = ["home", "log", "health", "more", "photos", "ask"];
+const PAGES = ["home", "log", "health", "more", "photos", "ask", "summary"];
 const page = () => PAGES.find((p) => location.hash === `#/${p}`) || "home";
 const theme = () => storage.getItem("fams.theme") || "auto";
 
@@ -118,6 +118,10 @@ async function loadPage() {
     S.meds = await get("/api/meds");
   } else if (p === "health") S.growth = await get("/api/growth");
   else if (p === "photos") S.photos = await get("/api/photos");
+  else if (p === "summary") {
+    const html = await (await download("/api/export/print?days=7")).text();
+    S.summary = new DOMParser().parseFromString(html, "text/html").querySelector("pre")?.textContent.trim() || "";
+  }
 }
 
 let refreshing = null;
@@ -427,6 +431,23 @@ const actions = {
     }
   },
   reboot: boot,
+  print: () => window.print(),
+  share: () => navigator.share({ title: "Ringkasan 7 hari", text: S.summary }).catch(() => {}),
+  export: async () => {
+    try {
+      const blob = await (await download("/api/export/csv?period=30d")).blob();
+      const file = new File([blob], `catatan-${S.home?.today || "30-hari"}.csv`, { type: "text/csv" });
+      // iPhone yang aplikasinya terpasang tidak punya tombol unduh; lembar bagikan bisa menyimpan ke Berkas
+      if (matchMedia("(pointer: coarse)").matches && navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file] });
+      else {
+        const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: file.name });
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      }
+    } catch (e) {
+      if (e.name !== "AbortError") trouble(e.name === "ApiError" || e.status !== undefined ? e : new Error("Berkas belum bisa disimpan."));
+    }
+  },
   install: async () => {
     await S.install?.prompt();
     S.install = null;

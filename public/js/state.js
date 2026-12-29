@@ -9,7 +9,7 @@ export const S = {
   home: null, homeAt: 0,
   logTab: "day", date: null, days: {}, history: null,
   healthTab: "med", meds: null, growth: null,
-  photos: null, chat: [], asking: false,
+  photos: null, summary: "", chat: [], asking: false,
   error: "", install: null, update: null,
 };
 
@@ -65,6 +65,6 @@ export function forgetEverything() {
     if (k?.startsWith("fams.") && k !== "fams.theme") storage.removeItem(k);
   }
   Object.assign(S, {
-    me: null, caregivers: [], home: null, homeAt: 0, days: {}, history: null, meds: null, growth: null, photos: null, chat: [],
+    me: null, caregivers: [], home: null, homeAt: 0, days: {}, history: null, meds: null, growth: null, photos: null, summary: "", chat: [],
   });
 }

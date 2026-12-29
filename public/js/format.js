@@ -130,6 +130,9 @@ function diaperText(e) {
   return e.wet === "no" && e.stool === "no" ? "Kering" : "";
 }
 
+/** Server menulis "catatan [nama-berkas]"; nama berkas tidak berguna bagi orang tua. */
+export const photoNote = (notes) => String(notes || "").replace(/\s*\[[^\]]*\]$/, "").replace(/^\S+\.(jpe?g|png|webp|heic)$/i, "");
+
 /** Judul dan rincian satu kejadian dalam bahasa sehari-hari. */
 export function describe(e) {
   const key = look(e);
@@ -143,7 +146,7 @@ export function describe(e) {
     else if (e.subtype === "ended_unknown_end") bits.push("jam selesai tidak diketahui");
   } else if (key === "med") return { key, title: e.title, detail: [e.recipient, e.notes].filter(Boolean).join(" · ") };
   else if (key === "temp") bits.push(`${num(e.temp_c)} °C`, e.site);
-  else if (key === "photo") bits.push(e.notes || e.title);
+  else if (key === "photo") bits.push(photoNote(e.notes));
   else return { key, title: e.title || typeName(key), detail: e.notes || "" };
   return { key, title: typeName(key), detail: bits.filter(Boolean).join(" · ") };
 }

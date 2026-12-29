@@ -1,5 +1,5 @@
 // Isi tiap halaman. Fungsi di sini hanya mengubah keadaan menjadi HTML.
-import { age, clock, dateLong, dateShort, dayName, duration, minuteOfDay, num, partOfDay, SIDES, whenLabel } from "./format.js";
+import { age, clock, dateLong, dateShort, dayName, duration, minuteOfDay, num, partOfDay, photoNote, SIDES, whenLabel } from "./format.js";
 import { icon, windowScene } from "./icons.js";
 import { S, now, persistent, queue } from "./state.js";
 import { agoText, blank, esc, eventRow, loading, ribbon, segments, tickText, timerName, totalsLine, waitingRow } from "./ui.js";
@@ -7,7 +7,7 @@ import { agoText, blank, esc, eventRow, loading, ribbon, segments, tickText, tim
 const TABS = [["home", "Beranda"], ["log", "Log"], ["plus", "Catat"], ["health", "Kesehatan"], ["more", "Lainnya"]];
 
 export function nav(page) {
-  const main = { ask: "more", photos: "more" }[page] || page;
+  const main = { ask: "more", photos: "more", summary: "more" }[page] || page;
   return TABS.map(([k, label]) =>
     k === "plus"
       ? `<button class="nav-plus" data-act="quick" aria-label="Catat sesuatu">${icon("plus")}</button>`
@@ -231,7 +231,7 @@ export function more(theme) {
   return `<main><header class="page"><h1>Lainnya</h1></header>${connection()}
     <section class="card list">${act("who", "user", S.me ? esc(S.me.name) : "Pilih nama", "Pencatat di HP ini")}</section>
     <section class="card list">${link("#/photos", "photo", "Foto", "Kirim ke Google Drive keluarga")}${link("#/ask", "chat", "Tanya asisten", "Berdasarkan catatan keluarga")}
-      ${link("/api/export/print?days=7", "note", "Ringkasan untuk dokter", "7 hari terakhir, siap cetak")}${link("/api/export/csv?period=30d", "file", "Unduh data", "30 hari terakhir, format CSV")}</section>
+      ${link("#/summary", "note", "Ringkasan untuk dokter", "7 hari terakhir, siap cetak")}${act("export", "file", "Unduh data", "30 hari terakhir, format CSV")}</section>
     <section class="card"><h2>Tampilan</h2><div class="chips">${THEMES.map(([k, label]) => `<button class="chip" aria-pressed="${k === theme}" data-act="theme" data-value="${k}">${label}</button>`).join("")}</div></section>
     ${standalone ? "" : `<section class="card"><h2>Pasang di layar utama</h2>${S.install ? `<button class="btn main" data-act="install">${icon("phone")}Pasang aplikasi</button>` : "<p>iPhone: buka di Safari, ketuk Bagikan, lalu <b>Tambah ke Layar Utama</b>. Android: menu browser, lalu <b>Instal aplikasi</b>.</p>"}</section>`}
     <section class="card list">${act("logout", "phone", "Keluar dari HP ini", "Data di HP ini dihapus")}${act("revoke", "alert", "Keluarkan semua HP", "Bila ada HP yang hilang")}</section>
@@ -239,6 +239,11 @@ export function more(theme) {
 }
 
 const back = (title) => `<header class="page back"><a class="round" href="#/more" aria-label="Kembali">${icon("left")}</a><h1>${title}</h1></header>`;
+
+export function summary() {
+  const text = S.summary;
+  return `<main class="print">${back("Ringkasan untuk dokter")}${connection()}${text ? `<section class="card pre">${esc(text)}</section><div class="btns"><button class="btn main" data-act="print">Cetak</button>${navigator.share ? '<button class="btn" data-act="share">Bagikan</button>' : ""}</div>` : needSignal()}</main>`;
+}
 
 export function photos() {
   const p = S.photos;
@@ -251,7 +256,7 @@ export function photos() {
     : `<section class="card">${blank("cloud", "Google Drive belum tersambung", "Pemilik perlu menyambungkannya dulu di server.")}</section>`;
   const list = p.photos.length
     ? `<section class="card list"><h2>Terakhir dikirim</h2>${p.photos.map((f) => `<a class="row t-photo" href="${esc(/^https:\/\//.test(f.url) ? f.url : "#/photos")}" target="_blank" rel="noopener noreferrer"><span class="dot">${icon("photo")}</span>
-      <span class="row-main"><b>${esc(f.category)}</b><small>${esc(f.notes || f.by)}</small></span><span class="row-side"><b>${dateShort(f.date)}</b><small>${f.at ? clock(f.at, S.tz) : ""}</small></span></a>`).join("")}</section>` : "";
+      <span class="row-main"><b>${esc(f.category)}</b><small>${esc(photoNote(f.notes) || f.by)}</small></span><span class="row-side"><b>${dateShort(f.date)}</b><small>${f.at ? clock(f.at, S.tz) : ""}</small></span></a>`).join("")}</section>` : "";
   return `<main>${back("Foto")}${connection()}${form}${list}</main>`;
 }
 

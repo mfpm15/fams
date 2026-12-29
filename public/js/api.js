@@ -45,6 +45,20 @@ export async function call(path, { method = "GET", body, form, timeout = 15000 }
   }
 }
 
+/** Ambil berkas (CSV, halaman ringkasan) sebagai Response mentah. */
+export async function download(path) {
+  let res;
+  try {
+    res = await fetch(path, { credentials: "same-origin", cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(20000) });
+  } catch {
+    throw new ApiError("Belum tersambung ke server", { network: true });
+  }
+  // Sesi habis: jalur ekspor lama mengalihkan ke halaman masuk
+  if (res.type === "opaqueredirect") throw new ApiError("Belum masuk", { status: 401, code: "login_required" });
+  if (!res.ok) throw new ApiError("Berkas belum bisa diambil", { status: res.status, network: res.status >= 500 });
+  return res;
+}
+
 export const post = (path, body = {}, opts = {}) => call(path, { method: "POST", body, ...opts });
 
 export function newId() {
