@@ -1,10 +1,14 @@
 // Unggah berkas asli ke arsip, sepotong demi sepotong. Berkas disimpan di HP sampai Drive menerimanya,
 // jadi sinyal putus atau aplikasi ditutup hanya menunda. Nomor `id` membuat kiriman ulang tetap satu berkas.
 //
-// Potongan dikirim langsung ke sesi Google. Bila browser menolaknya, sisanya lewat server.
+// Potongan dikirim langsung ke sesi Google. Bila dua kali tidak sampai padahal server terjangkau, sisanya lewat server.
 
 const UNIT = 256 * 1024;
-export const DIRECT_PART = 32 * UNIT; // 8 MB
+export const DIRECT_PART = 16 * UNIT; // 4 MB
+
+// Banyak browser tidak mengenali HEIC dan mengosongkan jenisnya; tanpa ini fotonya ditolak server
+const TYPES = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif", avif: "image/avif", heic: "image/heic", heif: "image/heif", mp4: "video/mp4", m4v: "video/x-m4v", mov: "video/quicktime", webm: "video/webm", "3gp": "video/3gpp" };
+export const typeOf = (file) => file.type || TYPES[String(file.name || "").split(".").pop().toLowerCase()] || "";
 
 /** Tempat menyimpan berkas yang belum selesai. */
 export function browserStore() {
@@ -39,6 +43,7 @@ export function browserStore() {
 export function createUploads({ store, start, progress, part, direct, thumb, uuid, onChange = () => {}, onDone = () => {} }) {
   const items = new Map(); // id -> { id, file, meta, sent, state: waiting|sending|failed, error }
   let useDirect = true;
+  let missed = 0; // kiriman langsung berturut-turut yang tidak sampai
   let running = null;
 
   const list = () => [...items.values()];
@@ -64,7 +69,7 @@ export function createUploads({ store, start, progress, part, direct, thumb, uui
 
   async function sendOne(item) {
     const { file } = item;
-    let at = await start({ id: item.id, name: file.name || "foto", mime: file.type, size: file.size, ...item.meta });
+    let at = await start({ id: item.id, name: file.name || "foto", mime: typeOf(file), size: file.size, ...item.meta });
     let lost = 0;
     while (!at.done) {
       mark(item, { sent: at.offset });
@@ -72,12 +77,12 @@ export function createUploads({ store, start, progress, part, direct, thumb, uui
       const before = at.offset;
       if (useDirect && at.upload_url) {
         const end = Math.min(file.size, before + DIRECT_PART);
-        try {
-          await direct(at.upload_url, file.slice(before, end), `bytes ${before}-${end - 1}/${file.size}`);
-        } catch {
-          useDirect = false; // browser menolak alamat Google; lanjut lewat server
-        }
+        // Gagal di sini bisa berarti sinyal putus atau browser menolak alamat Google. Bila sinyal putus,
+        // progress ikut gagal dan unggahan menunggu, jadi jalur langsung tidak ikut dimatikan.
+        await direct(at.upload_url, file.slice(before, end), `bytes ${before}-${end - 1}/${file.size}`).catch(() => {});
         at = await progress(item.id); // posisi sebenarnya hanya bisa dibaca server
+        missed = at.done || at.offset > before ? 0 : missed + 1;
+        if (missed >= 2) useDirect = false;
       } else {
         const url = at.upload_url;
         try {

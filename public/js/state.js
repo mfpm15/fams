@@ -2,7 +2,7 @@
 // lahir dan kontak darurat supaya tanda bahaya tetap bisa dinilai tanpa sinyal. Semua dihapus saat keluar.
 import { call, newId, post } from "./api.js";
 import { createQueue } from "./queue.js";
-import { browserStore, createUploads } from "./uploads.js";
+import { browserStore, createUploads, typeOf } from "./uploads.js";
 
 export const S = {
   phase: "boot", // boot | login | who | ready | away (dibuka tanpa sinyal)
@@ -73,11 +73,12 @@ export const uploads = createUploads({
   progress: (id) => post(`/api/memories/${id}/progress`, {}, { timeout: 25000 }),
   part: (id, offset, blob) => call(`/api/memories/${id}/part?offset=${offset}`, { method: "PUT", raw: blob, timeout: 25000 }),
   async direct(url, blob, range) {
-    const r = await fetch(url, { method: "PUT", headers: { "Content-Range": range }, body: blob, redirect: "manual", signal: AbortSignal.timeout(180000) });
-    if (r.type === "opaqueredirect") throw new Error("jawaban tidak terbaca");
+    // Google menjawab 308 untuk potongan yang belum terakhir. Browser menganggapnya pengalihan dan menyembunyikan
+    // isinya, padahal potongannya diterima; posisinya selalu ditanyakan server sesudah ini.
+    await fetch(url, { method: "PUT", headers: { "Content-Range": range }, body: blob, redirect: "manual", signal: AbortSignal.timeout(180000) });
   },
   async thumb(id, file, meta) {
-    const blob = file.type.startsWith("image/") && !["popok", "kesehatan"].includes(meta.category) ? await makeThumb(file) : null;
+    const blob = typeOf(file).startsWith("image/") && !["popok", "kesehatan"].includes(meta.category) ? await makeThumb(file) : null;
     if (blob) await call(`/api/memories/${id}/thumb`, { method: "PUT", raw: blob });
   },
 });

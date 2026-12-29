@@ -2,6 +2,7 @@
 import { call, download, newId, post, setCsrf } from "./api.js";
 import { clock, shiftDay } from "./format.js";
 import { T } from "./health-texts.js";
+import { icon } from "./icons.js";
 import * as sheet from "./sheets.js";
 import { forgetEverything, now, onArchived, onDelivered, onPaint, queue, readJson, repaint, S, storage, syncClock, thumbWith, uploads, writeJson } from "./state.js";
 import { contactsLine, offlineTemperatureAlert } from "./temperature.js";
@@ -497,7 +498,13 @@ const actions = {
   "upload-drop": (el) => uploads.drop(el.dataset.id),
   memory: (el) => {
     const m = [...(S.album?.items || []), ...(S.album?.on_this_day || [])].find((x) => x.id === el.dataset.id);
-    if (m) sheet.open("memory", { memory: m, e_title: m.title, e_words: m.keywords, e_date: m.date });
+    if (!m) return;
+    sheet.open("memory", { memory: m, e_title: m.title, e_words: m.keywords, e_date: m.date });
+    if (!m.thumb) return;
+    // Gambar kecil tampil dulu, lalu diganti yang jelas begitu siap
+    const big = Object.assign(new Image(), { className: "shot big", alt: m.title || m.category_label });
+    big.onload = () => sheet.isOpen() && sheet.F.memory === m && $("sheet").querySelector(".shot-slot")?.replaceChildren(big);
+    big.src = `/api/memories/${m.id}/view`;
   },
   "memory-save": async () => {
     const { memory, e_title, e_words, e_date } = sheet.F;
@@ -717,6 +724,24 @@ $("app").addEventListener("change", (ev) => {
 $("app").addEventListener("input", (ev) => {
   if (ev.target.name === "text" && S.recap) Object.assign(S.recap, { text: ev.target.value, dirty: true });
 });
+
+// Gambar kecil yang belum siap atau tidak bisa dibuka diganti ikon, bukan gambar rusak
+document.addEventListener("error", (ev) => {
+  const img = ev.target;
+  if (img.tagName !== "IMG" || !img.dataset.instead) return;
+  const box = document.createElement("span");
+  box.innerHTML = icon(img.dataset.instead);
+  img.replaceWith(box);
+  // Drive baru membuat gambar kecil beberapa detik setelah unggahan
+  const again = (waits) => waits.length && setTimeout(() => {
+    if (!box.isConnected) return;
+    const next = Object.assign(new Image(), { alt: img.alt, className: img.className });
+    next.onload = () => box.replaceWith(next);
+    next.onerror = () => again(waits.slice(1));
+    next.src = img.src;
+  }, waits[0]);
+  again([12000, 20000, 60000]);
+}, true);
 
 let touch = null;
 document.addEventListener("touchstart", (ev) => {

@@ -20,8 +20,8 @@
 
 ## Belum diuji
 
-- Google Drive asli: unggah langsung dari browser baru dibuktikan sampai izin alamat (CORS), belum sampai berkas utuh.
-- Foto sungguhan dan HEIC dari iPhone.
+- Unggahan dari iPhone sungguhan ke Drive. Dari browser komputer sudah diuji ke Drive asli: JPEG, HEIC, video 20 MB, putus lalu lanjut, dan jalur lewat server.
+- Foto sungguhan. iPhone bisa mengubah HEIC menjadi JPEG saat dipilih; daftar jenis berkas di tombol pilih meminta HEIC aslinya, belum dibuktikan di iPhone.
 
 - Safari iPhone sungguhan, pemasangan ke layar utama, dan area aman layar berponi.
 - Proxy Netlify sungguhan: `Set-Cookie`, batas ukuran unggahan, isi header IP pengunjung, dan `Cache-Status`.

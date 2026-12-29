@@ -274,6 +274,10 @@ main.ask { padding-bottom: calc(11rem + var(--safe-b)); }
 .photo-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; }
 .photo-tile { display: grid; align-content: start; gap: .25rem; min-width: 0; }
 .photo-tile img, .photo-tile > span { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 16px; background: var(--photo-s); color: var(--photo-t); display: grid; place-items: center; }
+.photo-tile { position: relative; }
+.is-video { position: absolute; top: .375rem; right: .375rem; width: 1.75rem; height: 1.75rem; border-radius: 50%; display: grid; place-items: center; background: rgb(20 18 30 / .65); color: #fff; }
+.photo-tile > span ~ .is-video { display: none; }
+.is-video .ic { width: 1rem; height: 1rem; }
 .photo-tile small { font-size: .8125rem; line-height: 1.25; overflow-wrap: anywhere; }
 .searchbar { display: grid; grid-template-columns: 1fr auto; gap: .5rem; }
 .searchbar input { background: var(--card) !important; }
@@ -290,6 +294,8 @@ textarea { width: 100%; font: inherit; font-size: 1rem; font-weight: 600; line-h
 .say .btns { margin-top: .75rem; }
 .say .done { margin: .5rem 0 0; }
 .shot { display: block; width: 100%; max-height: 13rem; object-fit: contain; border-radius: 18px; background: var(--press); }
+.shot.big { max-height: 58vh; max-height: 58dvh; }
+.shot-slot > span { display: grid; place-items: center; height: 9rem; border-radius: 18px; background: var(--photo-s); color: var(--photo-t); }
 .shot.stick { position: sticky; top: 0; z-index: 1; max-height: 9.5rem; box-shadow: 0 .75rem .75rem -.5rem var(--card); }
 .sheet .wide + .wide { margin-top: .5rem; }
 .sheet .wide + .hint { margin-top: .875rem; padding: 0; }

@@ -101,9 +101,9 @@ const SHEETS = {
 
   memory() {
     const m = F.memory;
-    return `${title(esc(m.title || m.category_label))}${m.thumb ? `<img class="shot" src="/api/memories/${m.id}/thumb" alt="">` : ""}
+    return `${title(esc(m.title || m.category_label))}${m.thumb ? `<div class="shot-slot"><img class="shot big" src="/api/memories/${m.id}/thumb" alt="" data-instead="${m.video ? "play" : "photo"}"></div>` : ""}
       <p>${dateShort(m.date)}${m.age_months != null ? ` · umur ${m.age_months} bulan` : ""} · dari ${esc(m.by)}</p>
-      ${m.url.startsWith("https://") ? `<a class="btn wide" href="${esc(m.url)}" target="_blank" rel="noopener noreferrer">Buka berkas asli di Drive</a>` : ""}
+      ${m.url.startsWith("https://") ? `<a class="btn wide" href="${esc(m.url)}" target="_blank" rel="noopener noreferrer">${m.video ? "Putar video di Drive" : "Buka berkas asli di Drive"}</a><p class="hint">Berkas asli meminta akun Google keluarga.</p>` : ""}
       ${m.old ? '<p class="hint">Arsip lama dari Telegram. Judulnya tidak diubah dari sini.</p>' : `<label>Judul<input name="e_title" maxlength="70" value="${esc(F.e_title)}"></label><label>Kata kunci<input name="e_words" maxlength="160" value="${esc(F.e_words)}"></label><label>Tanggal<input type="date" name="e_date" value="${esc(F.e_date)}"></label>${saveBtn("Simpan perubahan", "memory-save")}`}`;
   },
 

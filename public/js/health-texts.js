@@ -3,7 +3,7 @@
 export const T = {
   "igd": "Suhu terukur {suhu} °C. Pada usia ini, suhu tersebut perlu pertolongan segera. Ke IGD sekarang, jangan menunggu jawaban aplikasi.",
   "soon": "Suhu terukur {suhu} °C. Pada bayi semuda ini, suhu 37,5 °C ke atas atau di bawah 36,5 °C adalah tanda bahaya. Segera periksakan ke bidan, dokter, atau puskesmas; bila tutup, ke IGD. Bila bayi lemas, tidak mau menyusu, atau sulit bernapas, langsung ke IGD.",
-  "watch": "Suhu terukur {suhu} °C. Pantau tanda bahaya lain dan hubungi dokter/fasilitas kesehatan bila bayi tampak lemas, sulit minum, napas cepat, atau Anda merasa khawatir.",
+  "watch": "Suhu terukur {suhu} °C. Hubungi dokter bila Anda khawatir. Ke IGD sekarang bila bayi lemas, sulit dibangunkan, tidak mau menyusu, napasnya cepat, atau sulit bernapas.",
   "warming": "Sambil berangkat, ganti kain yang basah, dekap bayi kulit ke kulit, tutup kepalanya, dan selimuti.",
   "offline": "Suhu tersimpan di HP, tetapi belum dinilai karena tidak ada sinyal. Jangan menunggu aplikasi. Ke IGD sekarang bila suhu 38 °C ke atas pada usia di bawah 3 bulan, 39 °C ke atas pada usia 3-6 bulan, atau di bawah 36 °C pada usia berapa pun. Usia di bawah 2 bulan dengan 37,5 °C ke atas atau di bawah 36,5 °C: segera periksakan ke bidan atau dokter.",
   "head": {
@@ -13,7 +13,7 @@ export const T = {
   "temperatureSource": "Sumber batas suhu: NHS dan MTBS Kemenkes.",
   "callHelp": "Telepon 119 (ambulans), atau 112 bila aktif di daerah Anda. Bila tidak tersambung atau ambulans lama, langsung berangkat ke IGD terdekat.",
   "noContacts": "Kontak darurat keluarga belum diisi. Isi nomor IGD terdekat dan bidan lewat Telegram: /pengaturan.",
-  "bodyWatch": "Foto tidak bisa menggantikan pemeriksaan.\nKe IGD sekarang bila bayi sulit bernapas atau napasnya cepat, kebiruan atau pucat, kejang, lemas atau sulit dibangunkan, tidak mau menyusu, merintih atau menangis melengking terus, muntah hijau atau kuning kehijauan, muntah darah, punya bercak yang tidak pudar saat ditekan, atau bersuhu 38 °C ke atas (usia di bawah 3 bulan) atau di bawah 36 °C.\nHubungi dokter sekarang bila ada darah di BAB atau popok; bila tidak terhubung, ke IGD. Periksakan hari ini bila BAB pucat, tidak pipis 6 jam, kulit atau mata kuning, atau tali pusat merah, bernanah, atau berbau.",
+  "bodyWatch": "Foto tidak bisa menggantikan pemeriksaan.\nKe IGD sekarang bila bayi sulit bernapas atau napasnya cepat, kebiruan atau pucat, kejang, lemas atau sulit dibangunkan, tidak mau menyusu, merintih atau menangis melengking terus, muntah hijau atau kuning kehijauan, muntah darah, punya bercak yang tidak pudar saat ditekan, tidak pipis 12 jam, atau bersuhu 38 °C ke atas (usia di bawah 3 bulan) atau di bawah 36 °C.\nHubungi dokter sekarang bila ada darah di BAB atau popok; bila tidak terhubung, ke IGD. Periksakan hari ini bila BAB pucat, tidak pipis 6 jam, kulit atau mata kuning, atau tali pusat merah, bernanah, atau berbau.",
   "skinYellow": "Kuning pada bayi tidak bisa dinilai dari foto. Kadarnya diukur dengan tes darah atau alat cahaya di kulit. Bila kulit atau mata bayi tampak kuning, periksakan ke bidan atau dokter hari ini. Ke IGD sekarang bila usianya belum 24 jam, kuningnya sampai telapak tangan atau kaki, atau bayi lemas, sulit dibangunkan, tidak mau menyusu, demam, atau dingin.",
   "unreadable": "Foto ini tidak bisa dibaca dengan yakin, dan itu bukan berarti tidak ada masalah. Bila Anda khawatir, hubungi bidan atau dokter dan tunjukkan fotonya langsung. Jangan menunggu foto ulang bila ada tanda bahaya.",
   "bodySources": [
@@ -63,7 +63,7 @@ export const T = {
   "emergency": [
     [
       "",
-      "Bayi sulit bernapas, kebiruan, kejang, sulit dibangunkan, tidak mau menyusu, atau muntah hijau atau kuning kehijauan: ke IGD sekarang. Jangan tunggu jawaban bot."
+      "Bayi sulit bernapas atau napasnya cepat, kebiruan, pucat, atau belang, kejang, lemas atau sulit dibangunkan, tidak mau menyusu, muntah hijau atau kuning kehijauan, muntah darah atau seperti ampas kopi, punya bercak yang tidak pudar saat ditekan, atau tidak pipis 12 jam: ke IGD sekarang. Jangan tunggu jawaban bot."
     ],
     [
       "Suhu tubuh",
@@ -71,7 +71,7 @@ export const T = {
     ],
     [
       "Popok",
-      "pipis sedikit, tidak pipis 6 jam, pipis sangat pekat, atau BAB pucat seperti dempul: periksakan hari ini. Ada darah: hubungi dokter sekarang; bila tidak terhubung, ke IGD."
+      "pipis sedikit, tidak pipis 6 jam, pipis sangat pekat, atau BAB pucat seperti dempul: periksakan hari ini. Ada darah di BAB atau popok: hubungi dokter sekarang; bila tidak terhubung, ke IGD."
     ],
     [
       "Kuning",

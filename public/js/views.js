@@ -261,14 +261,14 @@ function uploadRows() {
 }
 
 const tileFor = (m) => `<button class="photo-tile" data-act="memory" data-id="${m.id}" aria-label="${esc(m.title || m.category_label)}, ${dateShort(m.date)}">
-  ${m.thumb ? `<img src="/api/memories/${m.id}/thumb" alt="" loading="lazy">` : `<span>${icon(m.video ? "play" : m.body ? "note" : "photo")}</span>`}<small>${esc(m.title || m.category_label)}</small></button>`;
+  ${m.thumb ? `<img src="/api/memories/${m.id}/thumb" alt="" loading="lazy" data-instead="${m.video ? "play" : "photo"}">` : `<span>${icon(m.video ? "play" : m.body ? "note" : "photo")}</span>`}${m.thumb && m.video ? `<i class="is-video">${icon("play")}</i>` : ""}<small>${esc(m.title || m.category_label)}</small></button>`;
 
 export function photos() {
   const a = S.album;
   const search = `<form class="searchbar" data-form="search" role="search"><input name="q" type="search" value="${esc(S.albumQuery)}" placeholder="Cari foto" aria-label="Cari di album"><button class="btn">Cari</button></form>`;
   if (!a) return `<main>${back("Album")}${connection()}${search}${uploadRows()}${needSignal()}</main>`;
   const add = a.configured
-    ? `<div class="btns"><label class="btn main pickbtn">${icon("plus")}Tambah foto atau video<input type="file" accept="image/*,video/*" multiple data-pick="album"></label><a class="btn" href="#/recap">${icon("note")}Rekap bulan</a></div>`
+    ? `<div class="btns"><label class="btn main pickbtn">${icon("plus")}Tambah foto atau video<input type="file" accept="image/*,image/heic,image/heif,video/*" multiple data-pick="album"></label><a class="btn" href="#/recap">${icon("note")}Rekap bulan</a></div>`
     : `<section class="card">${blank("cloud", "Arsip Drive belum disambungkan", "Pemilik perlu menyambungkan Google Drive khusus arsip sekali saja. Foto yang dipilih tetap menunggu di HP ini.")}</section><a class="btn" href="#/recap">${icon("note")}Rekap bulan</a>`;
   const groups = new Map();
   for (const m of a.items) {

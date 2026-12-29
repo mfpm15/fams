@@ -32,7 +32,6 @@ export function offlineTemperatureAlert(temp, { birth, today, contacts }) {
   // Tanpa tanggal lahir, HP memakai batas usia termuda dan menunjukkan semua batasnya
   if (!birth) parts.push(T.offline);
   else parts.push("Catatan ini masih di HP dan belum terkirim. Jangan menunggu aplikasi.");
-  if (level !== "watch") parts.push(T.callHelp);
-  parts.push(contactsLine(contacts), T.temperatureSource);
+  parts.push(T.callHelp, contactsLine(contacts), T.temperatureSource);
   return { level, text: parts.filter(Boolean).join("\n\n") };
 }
