@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
-import { apiRedirect } from "../plugins/api-proxy/index.js";
+import { apiRedirect } from "../plugins/api-proxy/rule.js";
+import * as plugin from "../plugins/api-proxy/index.js";
 import { stamp } from "../tools/stamp.mjs";
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
@@ -72,10 +73,11 @@ test("setiap modul diminta sejak awal supaya cepat terbuka", () => {
 test("aturan proxy butuh alamat dan rahasia, dan selalu bertanda tangan", () => {
   const ok = { API_ORIGIN: "https://server.example/", PWA_PROXY_SECRET: "x".repeat(32) };
   assert.deepEqual(apiRedirect(ok), { from: "/api/*", to: "https://server.example/api/:splat", status: 200, force: true, signed: "PWA_PROXY_SECRET" });
+  assert.deepEqual(Object.keys(plugin), ["onPreBuild"], "Netlify menolak ekspor lain");
   for (const bad of [{ ...ok, API_ORIGIN: "" }, { ...ok, API_ORIGIN: "http://server.example" }, { ...ok, PWA_PROXY_SECRET: "pendek" }]) assert.throws(() => apiRedirect(bad));
 });
 
 test("tidak ada alamat server, IP publik, atau kata sandi di berkas yang diunggah", () => {
-  const files = ["netlify.toml", ".env.example", "plugins/api-proxy/index.js", "public/index.html", "public/sw.js", ...readdirSync(new URL("../public/js", import.meta.url)).map((f) => `public/js/${f}`)];
+  const files = ["netlify.toml", ".env.example", "plugins/api-proxy/index.js", "plugins/api-proxy/rule.js", "public/index.html", "public/sw.js", ...readdirSync(new URL("../public/js", import.meta.url)).map((f) => `public/js/${f}`)];
   for (const f of files) assert.doesNotMatch(read(f), /\.ts\.net|\b(?!127\.)(?:\d{1,3}\.){3}\d{1,3}\b|\d{8,}:[\w-]{30,}/, f);
 });
