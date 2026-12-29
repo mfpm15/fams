@@ -1,0 +1,53 @@
+// Panggilan ke /api. Jawaban tidak pernah disimpan; hanya dipegang di memori selama aplikasi terbuka.
+
+export class ApiError extends Error {
+  constructor(message, { status = 0, code = "", network = false, data = {} } = {}) {
+    super(message);
+    Object.assign(this, { status, code, network, data });
+  }
+}
+
+let csrf = "";
+export const setCsrf = (value) => (csrf = value || "");
+
+async function once(path, { method, body, form, timeout }) {
+  const headers = { Accept: "application/json" };
+  if (method !== "GET") headers["X-CSRF-Token"] = csrf;
+  if (body) headers["Content-Type"] = "application/json";
+  let res;
+  try {
+    res = await fetch(path, {
+      method, headers, body: form || (body ? JSON.stringify(body) : undefined),
+      credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(timeout),
+    });
+  } catch {
+    throw new ApiError("Belum tersambung ke server", { network: true });
+  }
+  let data = null;
+  try {
+    data = await res.json();
+  } catch {
+    // Halaman galat dari perantara (bukan dari server kita) diperlakukan seperti sinyal putus
+    throw new ApiError("Server belum bisa dihubungi", { status: res.status, network: true });
+  }
+  if (!res.ok) throw new ApiError(data.error || "Permintaan ditolak", { status: res.status, code: data.code, data });
+  return data;
+}
+
+export async function call(path, { method = "GET", body, form, timeout = 15000 } = {}) {
+  const opts = { method, body, form, timeout };
+  try {
+    return await once(path, opts);
+  } catch (e) {
+    if (e.code !== "bad_csrf") throw e;
+    setCsrf((await once("/api/session", { method: "GET", timeout })).csrf);
+    return once(path, opts);
+  }
+}
+
+export const post = (path, body = {}, opts = {}) => call(path, { method: "POST", body, ...opts });
+
+export function newId() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+}

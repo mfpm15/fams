@@ -1,0 +1,13 @@
+{
+  "name": "fams",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Aplikasi keluarga (PWA) untuk mencatat keseharian bayi.",
+  "scripts": {
+    "dev": "node dev/server.mjs",
+    "stamp": "node tools/stamp.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "engines": { "node": ">=20" }
+}

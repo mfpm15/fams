@@ -1,0 +1,585 @@
+// Titik masuk: alur masuk, pengambilan data, dan semua ketukan.
+import { call, newId, post, setCsrf } from "./api.js";
+import { shiftDay } from "./format.js";
+import * as sheet from "./sheets.js";
+import { forgetEverything, now, onPaint, queue, readJson, repaint, S, storage, syncClock, writeJson } from "./state.js";
+import { refreshClocks } from "./ui.js";
+import * as views from "./views.js";
+
+const $ = (id) => document.getElementById(id);
+const PAGES = ["home", "log", "health", "more", "photos", "ask"];
+const page = () => PAGES.find((p) => location.hash === `#/${p}`) || "home";
+const theme = () => storage.getItem("fams.theme") || "auto";
+
+// --- Gambar ---
+
+let shown = "";
+function render() {
+  const gate = { login: views.login, who: views.who, away: views.away }[S.phase];
+  const p = page();
+  $("nav").hidden = Boolean(gate) || S.phase === "boot";
+  let html = "";
+  if (gate) html = gate();
+  else if (S.phase === "ready") html = p === "more" ? views.more(theme()) : views[p]();
+  // Isian yang sedang diketik tidak boleh hilang karena penyegaran berkala
+  const typing = $("app").contains(document.activeElement) && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
+  const holds = typing || $("app").querySelector('input[type="file"]')?.files.length;
+  if (holds && shown === S.phase + p && !render.force) return;
+  render.force = false;
+  const focus = document.activeElement?.dataset?.act ? [document.activeElement.dataset.act, document.activeElement.dataset.id || document.activeElement.dataset.value || ""] : null;
+  if (render.last !== html) $("app").innerHTML = render.last = html;
+  if (!gate) $("nav").innerHTML = views.nav(p);
+  if (shown !== S.phase + p) window.scrollTo(0, 0);
+  else if (focus) [...$("app").querySelectorAll(`[data-act="${focus[0]}"]`)].find((x) => (x.dataset.id || x.dataset.value || "") === focus[1])?.focus({ preventScroll: true });
+  shown = S.phase + p;
+}
+let queued = false;
+onPaint(() => {
+  if (queued) return;
+  queued = true;
+  queueMicrotask(() => {
+    queued = false;
+    render();
+  });
+});
+const forceRender = () => {
+  render.force = true;
+  repaint();
+};
+
+let toastTimer;
+function toast(text, undo) {
+  const t = $("toast");
+  t.replaceChildren(Object.assign(document.createElement("span"), { textContent: text }));
+  if (undo) {
+    const b = Object.assign(document.createElement("button"), { textContent: undo.label || "Urungkan" });
+    b.addEventListener("click", () => {
+      t.hidden = true;
+      undo.run();
+    });
+    t.append(b);
+  }
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (t.hidden = true), undo ? 7000 : 3500);
+}
+
+// --- Data ---
+
+/** Satu pintu untuk galat: sinyal putus, sesi habis, atau pesan biasa. */
+function trouble(e, { quiet = false } = {}) {
+  if (e.network || e.status >= 500) {
+    S.online = false;
+    repaint();
+    return "Belum tersambung ke server.";
+  }
+  S.online = true;
+  if (e.status === 401 && e.code === "login_required") {
+    S.phase = "login";
+    S.error = "";
+    sheet.close();
+    forceRender();
+    return "Sesi habis. Masuk lagi.";
+  }
+  if (e.code === "identity_required") {
+    S.phase = "who";
+    sheet.close();
+    forceRender();
+    return e.message;
+  }
+  if (!quiet) toast(e.message);
+  return e.message;
+}
+
+async function get(path) {
+  const data = await call(path);
+  S.online = true;
+  if (data.server_now) syncClock(data.server_now);
+  if (data.timezone) S.tz = data.timezone;
+  return data;
+}
+
+async function loadHome() {
+  S.home = await get("/api/home");
+  S.homeAt = Date.now();
+  S.date ||= S.home.today;
+}
+async function loadPage() {
+  const p = page();
+  if (p === "log" && S.logTab === "day") {
+    if (!S.home) await loadHome();
+    const date = S.date;
+    S.days[date] = await get(`/api/day?date=${date}`);
+  } else if (p === "log") {
+    const more = S.history?.days.length > 14 ? S.history.days.length : 14;
+    S.history = await get(`/api/history?days=${Math.min(31, more)}`);
+  } else if (p === "health" && S.healthTab === "med") {
+    if (!S.home) await loadHome();
+    S.meds = await get("/api/meds");
+  } else if (p === "health") S.growth = await get("/api/growth");
+  else if (p === "photos") S.photos = await get("/api/photos");
+}
+
+let refreshing = null;
+function refresh() {
+  if (S.phase !== "ready") return Promise.resolve();
+  refreshing ??= (async () => {
+    try {
+      const stop = await queue.flush();
+      if (stop) throw stop;
+      await Promise.all([page() === "home" ? loadHome() : null, loadPage()]);
+    } catch (e) {
+      trouble(e, { quiet: true });
+    } finally {
+      refreshing = null;
+      repaint();
+    }
+  })();
+  return refreshing;
+}
+async function refreshAgain() {
+  await refreshing;
+  S.history = null;
+  await Promise.all([loadHome(), refresh()]).catch((e) => trouble(e, { quiet: true }));
+  repaint();
+}
+
+function acceptSession(s) {
+  setCsrf(s.csrf);
+  syncClock(s.server_now);
+  Object.assign(S, { online: true, me: s.me, caregivers: s.caregivers, tz: s.timezone, error: "" });
+  writeJson("fams.me", s.me);
+  writeJson("fams.tz", s.timezone);
+  S.phase = !s.me && s.caregivers.length ? "who" : "ready";
+  forceRender();
+  return refresh();
+}
+
+async function boot() {
+  S.me = readJson("fams.me");
+  S.tz = readJson("fams.tz", S.tz);
+  S.skew = readJson("fams.skew", 0);
+  try {
+    await acceptSession(await call("/api/session"));
+  } catch (e) {
+    if (e.status === 401) S.phase = "login";
+    else {
+      S.online = false;
+      S.phase = S.me ? "ready" : "away";
+    }
+    forceRender();
+  }
+}
+
+/** Setelah sinyal kembali, sesi dicek dulu karena CSRF tidak disimpan di HP. */
+async function reconnect() {
+  if (S.phase === "away") return boot();
+  if (S.phase !== "ready") return undefined;
+  if (S.online) return refresh();
+  try {
+    return await acceptSession(await call("/api/session"));
+  } catch (e) {
+    return trouble(e, { quiet: true });
+  }
+}
+
+// --- Simpan ---
+
+const LOCAL_TEMP_NOTE =
+  "Suhu tersimpan di HP, tetapi penilaian tanda bahaya baru berjalan saat tersambung.\n\nJangan menunggu aplikasi: suhu 38 °C atau lebih, atau di bawah 36,5 °C pada bayi baru lahir, perlu segera dibicarakan dengan bidan, dokter, atau IGD.";
+
+async function record(kind, at, data) {
+  sheet.set({ busy: true, error: "" });
+  const done = await queue.submit(kind, data, { occurredAt: at, actor: S.me });
+  if (done.state === "refused") {
+    queue.remove(done.id);
+    sheet.set({ busy: false, error: done.error });
+    return;
+  }
+  navigator.vibrate?.(12);
+  const temp = kind === "temperature" ? Number(data.temp) : null;
+  if (done.state === "sent" && done.reply.red_flag && done.reply.alert) sheet.open("alert", { text: done.reply.alert });
+  else if (done.state === "waiting" && temp !== null && (temp >= 37.6 || temp < 36.5)) sheet.open("alert", { text: LOCAL_TEMP_NOTE });
+  else sheet.close();
+  if (done.state === "waiting") {
+    S.online = false;
+    toast("Tersimpan di HP, menunggu sinyal", { run: () => queue.remove(done.id) });
+    reconnect();
+    return;
+  }
+  toast(`Tercatat: ${done.reply.message}`, { run: () => changeEvent(done.reply.event_id, done.reply.rev, "delete", {}, "Catatan dibatalkan") });
+  refreshAgain();
+}
+
+/** Perintah yang butuh server saat itu juga (timer, obat, koreksi). */
+async function command(path, body, message) {
+  if (F().busy) return null;
+  if (sheet.isOpen()) sheet.set({ busy: true, error: "" });
+  try {
+    const out = await post(path, { client_id: newId(), ...body });
+    S.online = true;
+    navigator.vibrate?.(12);
+    sheet.close();
+    if (message) toast(typeof message === "function" ? message(out) : message);
+    return out;
+  } catch (e) {
+    if (e.code === "confirm_required") {
+      const { reasons, last_at, last_by } = e.data;
+      if (sheet.isOpen()) sheet.set({ busy: false, reasons, last_at, last_by });
+      else lastConfirm = { reasons, last_at, last_by };
+      return null;
+    }
+    const text = trouble(e, { quiet: sheet.isOpen() });
+    if (sheet.isOpen()) sheet.set({ busy: false, error: e.network ? "Butuh sinyal untuk ini. Coba lagi saat tersambung." : text });
+    else if (e.network) toast("Butuh sinyal untuk ini.");
+    return null;
+  } finally {
+    refreshAgain();
+  }
+}
+const F = () => (sheet.isOpen() ? sheet.F : {});
+
+async function changeEvent(id, rev, action, extra, message) {
+  const out = await command(`/api/events/${id}/${action}`, { rev, ...extra });
+  if (!out) return;
+  toast(message, action === "delete" ? { run: () => changeEvent(id, out.rev, "restore", {}, "Catatan dikembalikan") } : undefined);
+}
+
+const findEvent = (id) => [...(S.home?.recent || []), ...(S.days[S.date]?.events || [])].find((e) => e.id === Number(id));
+const findMed = (id) => S.meds?.meds.find((m) => m.id === Number(id));
+const medRef = (m) => ({ rev: m.rev, occurrence_id: m.occurrence_id });
+
+function goDay(step) {
+  const today = S.home?.today;
+  if (!today || !S.date) return;
+  const next = shiftDay(S.date, step);
+  if (next > today) return;
+  S.date = next;
+  repaint();
+  refreshing = null;
+  refresh();
+}
+
+async function leave(path, text) {
+  sheet.set({ busy: true, error: "" });
+  try {
+    await post(path);
+  } catch (e) {
+    if (e.status !== 401) return sheet.set({ busy: false, error: e.network ? "Butuh sinyal untuk keluar dengan aman." : e.message });
+  }
+  forgetEverything();
+  setCsrf("");
+  sheet.close();
+  S.phase = "login";
+  location.hash = "#/home";
+  forceRender();
+  toast(text);
+}
+const unsent = () => {
+  const n = queue.list().length;
+  return n ? ` ${n} catatan belum terkirim dan akan ikut terhapus.` : "";
+};
+
+const DIAPER = { wet: ["yes", "no"], both: ["yes", "yes"], poo: ["unknown", "yes"] };
+
+const actions = {
+  quick: () => sheet.open("quick"),
+  open: (el) => {
+    const name = el.dataset.sheet;
+    if (name === "med" || name === "photo") {
+      sheet.close();
+      if (name === "med") S.healthTab = "med";
+      location.hash = name === "med" ? "#/health" : "#/photos";
+    } else sheet.open(name);
+  },
+  close: () => sheet.close(),
+  pick: (el) => {
+    const { field, value } = el.dataset;
+    const v = value !== "" && !Number.isNaN(Number(value)) ? Number(value) : value;
+    sheet.set({ [field]: field === "minutes" && sheet.F.name === "pump" && sheet.F.minutes === v ? null : v, error: "" });
+  },
+  step: (el) => {
+    const { field, step } = el.dataset;
+    const [min, max] = sheet.LIMITS[field];
+    sheet.set({ [field]: Math.min(max, Math.max(min, Math.round((sheet.F[field] + Number(step)) * 10) / 10)) });
+  },
+  save: () => {
+    let entry;
+    try {
+      entry = sheet.buildEntry();
+    } catch (e) {
+      return sheet.set({ error: e.message });
+    }
+    return record(entry.kind, entry.at, entry.data);
+  },
+  diaper: (el) => {
+    const at = sheet.chosenTime();
+    if (sheet.F.busy) return undefined;
+    if (!at) return sheet.set({ error: "Isi jamnya dulu." });
+    const [wet, stool] = DIAPER[el.dataset.value];
+    return record("diaper", at, { wet, stool });
+  },
+  timer: async (el) => {
+    const { kind, op, side } = el.dataset;
+    const live = S.home?.timers.find((t) => t.kind === kind);
+    if (op === "start" && !S.home) return toast("Timer butuh sinyal. Catat jam mulai dan selesainya nanti.");
+    el.disabled = true;
+    const ref = kind === "tummy" ? { rev: S.home.tummy_rev } : live ? { id: live.id, rev: live.rev } : {};
+    await command("/api/timer", { kind, op, side, ...ref }, (out) => out.message);
+    el.disabled = false;
+    return undefined;
+  },
+  "queue-drop": (el) => queue.remove(el.dataset.id),
+  "queue-retry": (el) => queue.retry(el.dataset.id).then(refreshAgain),
+  event: (el) => {
+    const event = findEvent(el.dataset.id);
+    if (event) sheet.open("event", { event });
+  },
+  "event-delete": () => changeEvent(sheet.F.event.id, sheet.F.event.rev, "delete", {}, "Catatan dihapus"),
+  "event-move": () => {
+    const e = sheet.F.event;
+    const text = document.getElementById("move").value;
+    // Jam baru berada di tanggal yang sama dengan catatan lama
+    const [h, m] = text.split(":").map(Number);
+    if (!text) return sheet.set({ error: "Isi jamnya dulu." });
+    const old = new Date(e.at * 1000).toLocaleTimeString("en-GB", { timeZone: S.tz, hour: "2-digit", minute: "2-digit" }).split(":").map(Number);
+    const at = e.at - (e.at % 60) + (h * 60 + m - old[0] * 60 - old[1]) * 60;
+    if (at > now()) return sheet.set({ clock: text, error: "Jam itu belum terjadi." });
+    return changeEvent(e.id, e.rev, "move", { occurred_at: at }, "Jam diperbarui");
+  },
+  "to-meds": () => (S.healthTab = "med"),
+  med: (el) => {
+    const med = findMed(el.dataset.id);
+    if (!med) return;
+    const op = el.dataset.op;
+    if (op === "taken" && med.recipient_type !== "baby") {
+      command(`/api/meds/${med.id}/taken`, { ...medRef(med), occurred_at: now() }, "Dosis dicatat").then((out) => {
+        // Ada catatan yang baru: minta kepastian lewat lembar
+        if (!out && !sheet.isOpen() && S.online && S.phase === "ready" && lastConfirm) sheet.open("taken", { med, ...lastConfirm });
+        lastConfirm = null;
+      });
+    } else sheet.open(op === "other" || op === "taken" ? "taken" : op, { med, when: op === "other" ? "clock" : 0 });
+  },
+  "med-taken": () => {
+    const { med, reasons = [] } = sheet.F;
+    const at = sheet.chosenTime();
+    if (!at) return sheet.set({ error: "Isi jamnya dulu." });
+    const confirmed = [...new Set([...reasons, ...(med.recipient_type === "baby" ? ["baby"] : [])])];
+    return command(`/api/meds/${med.id}/taken`, { ...medRef(med), occurred_at: at, confirmed }, "Dosis dicatat");
+  },
+  "med-snooze": (el) => command(`/api/meds/${sheet.F.med.id}/snooze`, { ...medRef(sheet.F.med), minutes: Number(el.dataset.value) }, "Alarm ditunda"),
+  "med-skip": () => command(`/api/meds/${sheet.F.med.id}/skip`, medRef(sheet.F.med), "Ditandai belum diminum"),
+  "log-tab": (el) => {
+    S.logTab = el.dataset.value;
+    repaint();
+    refresh();
+  },
+  "health-tab": (el) => {
+    S.healthTab = el.dataset.value;
+    repaint();
+    refresh();
+  },
+  "day-step": (el) => goDay(Number(el.dataset.step)),
+  "open-day": (el) => {
+    S.logTab = "day";
+    S.date = el.dataset.date;
+    repaint();
+    window.scrollTo(0, 0);
+    refresh();
+  },
+  "more-days": async () => {
+    const h = S.history;
+    h.busy = true;
+    repaint();
+    try {
+      const next = await get(`/api/history?days=14&until=${shiftDay(h.days.at(-1).date, -1)}`);
+      h.days.push(...next.days);
+    } catch (e) {
+      trouble(e);
+    }
+    h.busy = false;
+    repaint();
+  },
+  theme: (el) => {
+    storage.setItem("fams.theme", el.dataset.value);
+    window.famsTheme();
+    repaint();
+  },
+  who: () => {
+    if (!S.caregivers.length) return toast("Belum ada pengasuh terdaftar.");
+    S.phase = "who";
+    return forceRender();
+  },
+  identity: async (el) => {
+    try {
+      await acceptSession(await post("/api/identity", { user_id: Number(el.dataset.id) }));
+      location.hash = "#/home";
+    } catch (e) {
+      toast(trouble(e, { quiet: true }));
+    }
+  },
+  reboot: boot,
+  install: async () => {
+    await S.install?.prompt();
+    S.install = null;
+    repaint();
+  },
+  logout: () => sheet.open("confirm", { heading: "Keluar dari HP ini?", text: `Nama dan antrean di HP ini dihapus.${unsent()}`, go: "logout-go", label: "Keluar" }),
+  "logout-go": () => leave("/api/logout", "Sudah keluar"),
+  revoke: () => sheet.open("confirm", { heading: "Keluarkan semua HP?", text: `Semua HP dan browser, termasuk ini, harus memasukkan PIN lagi.${unsent()}`, go: "revoke-go", label: "Keluarkan semua" }),
+  "revoke-go": () => leave("/api/devices/revoke", "Semua HP sudah dikeluarkan"),
+  "ask-preset": (el) => askAssistant(el.textContent, el.dataset.value),
+};
+let lastConfirm = null;
+
+async function askAssistant(text, preset) {
+  if (S.asking) return;
+  S.chat.push({ mine: true, text });
+  S.asking = true;
+  forceRender();
+  try {
+    const out = await post("/api/ask", preset ? { preset } : { question: text }, { timeout: 25000 });
+    S.chat.push({ text: out.text, source: out.source });
+  } catch (e) {
+    S.chat.push({ text: trouble(e, { quiet: true }) });
+  }
+  S.asking = false;
+  forceRender();
+  requestAnimationFrame(() => document.querySelector(".say:last-child")?.scrollIntoView({ block: "start" }));
+}
+
+/** Kecilkan foto di HP: hemat kuota dan tetap di bawah batas perantara. */
+async function shrink(file) {
+  const MAX = 2000;
+  try {
+    const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
+    const k = Math.min(1, MAX / Math.max(bmp.width, bmp.height));
+    const canvas = Object.assign(document.createElement("canvas"), { width: Math.round(bmp.width * k), height: Math.round(bmp.height * k) });
+    canvas.getContext("2d").drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    bmp.close();
+    const blob = await new Promise((ok) => canvas.toBlob(ok, "image/jpeg", 0.85));
+    return blob && blob.size < file.size ? new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" }) : file;
+  } catch {
+    return file; // format yang tidak dikenal browser dikirim apa adanya
+  }
+}
+
+const forms = {
+  login: async (form) => {
+    const button = form.querySelector("button");
+    button.disabled = true;
+    try {
+      const s = await post("/api/login", { pin: form.pin.value, remember: form.remember.checked });
+      await acceptSession(s);
+    } catch (e) {
+      S.error = e.code === "locked" ? `Terlalu banyak salah. Coba lagi ${Math.ceil(e.data.retry_after / 60)} menit lagi.` : e.network ? "Belum tersambung ke server." : e.message;
+      forceRender();
+      requestAnimationFrame(() => $("pin")?.focus());
+    }
+  },
+  photo: async (form) => {
+    const files = [...form.files.files];
+    if (!files.length) return toast("Pilih fotonya dulu.");
+    const button = form.querySelector('button[type="submit"]');
+    button.disabled = true;
+    let sent = 0;
+    try {
+      for (const file of files) {
+        button.textContent = `Mengirim ${sent + 1} dari ${files.length}…`;
+        const body = new FormData();
+        body.append("category", form.category.value);
+        body.append("caption", form.caption.value.trim());
+        body.append("files", await shrink(file));
+        await call("/api/photos/upload", { method: "POST", form: body, timeout: 60000 });
+        sent += 1;
+      }
+      form.reset();
+      toast(`${sent} foto terkirim`);
+    } catch (e) {
+      toast(`${sent ? `${sent} foto terkirim. ` : ""}${e.network ? "Sinyal putus saat mengirim. Cek daftar di bawah sebelum mengulang." : e.message}`);
+      form.files.value = "";
+    }
+    button.disabled = false;
+    button.textContent = "Kirim foto";
+    form.querySelector(".file span").textContent = "Pilih foto";
+    document.activeElement?.blur();
+    return refresh();
+  },
+  ask: (form) => {
+    const q = form.q.value.trim();
+    if (q) askAssistant(q);
+  },
+};
+
+// --- Peristiwa ---
+
+document.addEventListener("click", (ev) => {
+  if (ev.target === $("sheet")) return sheet.close(); // ketuk di luar lembar
+  const el = ev.target.closest("[data-act]");
+  if (el && !el.disabled) actions[el.dataset.act]?.(el, ev);
+  return undefined;
+});
+document.addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  forms[ev.target.dataset.form]?.(ev.target);
+});
+$("sheet").addEventListener("input", (ev) => {
+  if (ev.target.name) sheet.F[ev.target.name] = ev.target.value;
+});
+$("app").addEventListener("change", (ev) => {
+  if (ev.target.type === "file") ev.target.closest("label").querySelector("span").textContent = ev.target.files.length ? `${ev.target.files.length} foto dipilih` : "Pilih foto";
+});
+
+let touch = null;
+document.addEventListener("touchstart", (ev) => {
+  touch = ev.target.closest("[data-swipe]") && ev.touches.length === 1 ? [ev.touches[0].clientX, ev.touches[0].clientY] : null;
+}, { passive: true });
+document.addEventListener("touchend", (ev) => {
+  if (!touch) return;
+  const dx = ev.changedTouches[0].clientX - touch[0];
+  const dy = ev.changedTouches[0].clientY - touch[1];
+  if (Math.abs(dx) > 70 && Math.abs(dy) < 45) goDay(dx > 0 ? -1 : 1);
+}, { passive: true });
+
+window.addEventListener("hashchange", () => {
+  sheet.close();
+  repaint();
+  refreshing = null;
+  refresh();
+});
+window.addEventListener("online", reconnect);
+window.addEventListener("offline", () => {
+  S.online = false;
+  repaint();
+});
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) reconnect();
+});
+setInterval(() => !document.hidden && refreshClocks(), 1000);
+setInterval(() => !document.hidden && reconnect(), 30000);
+
+window.addEventListener("beforeinstallprompt", (ev) => {
+  ev.preventDefault();
+  S.install = ev;
+  repaint();
+});
+
+if ("serviceWorker" in navigator) {
+  let reloading = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (reloading) location.reload();
+  });
+  navigator.serviceWorker.register("/sw.js").then((reg) => {
+    const offer = (worker) => {
+      if (!worker || !navigator.serviceWorker.controller) return;
+      toast("Versi baru siap", { label: "Perbarui", run: () => { reloading = true; worker.postMessage("activate"); } });
+    };
+    offer(reg.waiting);
+    reg.addEventListener("updatefound", () => {
+      const w = reg.installing;
+      w?.addEventListener("statechange", () => w.state === "installed" && offer(w));
+    });
+  }).catch(() => {});
+}
+
+boot();
