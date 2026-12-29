@@ -2,7 +2,7 @@
 import { clock, dateShort, num, SIDES, stopwatch, toLocalInput, whenLabel } from "./format.js";
 import { icon } from "./icons.js";
 import { chips, F, field, register, saveBtn, title } from "./sheets.js";
-import { now, readJson, S } from "./state.js";
+import { now, readJson, repaint, S } from "./state.js";
 import { agoText, blank, esc, sources, timerName } from "./ui.js";
 
 const today = () => toLocalInput(now(), S.tz).slice(0, 10);
@@ -42,6 +42,7 @@ export async function keepAwake(on) {
   try {
     lock = await navigator.wakeLock.request("screen");
     S.awake = true;
+    repaint(); // kalimat di bawah tombol ikut benar
   } catch {
     S.awake = false; // peramban lama atau baterai hemat daya
   }
