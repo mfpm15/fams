@@ -118,10 +118,7 @@ async function loadPage() {
     S.meds = await get("/api/meds");
   } else if (p === "health") S.growth = await get("/api/growth");
   else if (p === "photos") S.photos = await get("/api/photos");
-  else if (p === "summary") {
-    const html = await (await download("/api/export/print?days=7")).text();
-    S.summary = new DOMParser().parseFromString(html, "text/html").querySelector("pre")?.textContent.trim() || "";
-  }
+  else if (p === "summary") S.summary = (await get("/api/summary")).text;
 }
 
 let refreshing = null;

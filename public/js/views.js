@@ -267,7 +267,7 @@ export function photos() {
 
 export function ask() {
   const presets = [["today", "Ringkasan hari ini"], ["pattern", "Pola 7 hari"], ["doctor", "Pertanyaan untuk dokter"]];
-  const label = { local: "Dari catatan, tanpa AI", timeout: "AI terlalu lama menjawab. Ini ringkasan dari catatan.", emergency: "Tanda bahaya", ai: "Jawaban AI, bukan diagnosis" };
+  const label = { off: "Asisten AI belum aktif. Ini ringkasan dari catatan keluarga.", local: "Dari catatan, tanpa AI", timeout: "AI terlalu lama menjawab. Ini ringkasan dari catatan.", emergency: "Tanda bahaya", ai: "Jawaban AI, bukan diagnosis" };
   return `<main class="ask">${back("Tanya asisten")}${connection()}
     <div class="chips">${presets.map(([k, t]) => `<button class="chip" data-act="ask-preset" data-value="${k}" ${S.asking ? "disabled" : ""}>${t}</button>`).join("")}</div>
     <div class="talk" aria-live="polite">${S.chat.map((m) => `<div class="say ${m.mine ? "mine" : m.source || ""}">${m.source ? `<small>${label[m.source] || ""}</small>` : ""}${esc(m.text)}</div>`).join("")}
