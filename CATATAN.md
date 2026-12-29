@@ -2,7 +2,7 @@
 
 **Fungsi:** tampilan PWA keluarga di atas API Bot Keluarga. Telegram dan PWA memakai data yang sama.
 
-**Status (29 Des 2026):** tahap 1, asisten dengan baca foto, dan album selesai di lokal pada branch `tahap-1`. Belum dipasang.
+**Status (29 Des 2026):** tahap 1, asisten dengan baca foto, dan album menjadi satu rilis di branch `tahap-1`. Belum dipasang; teks kesehatannya menunggu pemeriksaan.
 
 ## Keputusan
 
@@ -13,6 +13,8 @@
 - "Jeda" tidur dan tangis menutup rentang yang berjalan; "Lanjut" membuka rentang baru. Waktu bangun tidak terhitung tidur.
 - iPhone tidak mengirim antrean saat aplikasi tertutup. Antrean terkirim ketika aplikasi dibuka lagi.
 
+- **Tidak ada alarm obat.** Halaman Obat hanya daftar, catatan terakhir, "Sudah diminum", dan "Jam lain", dan menuliskannya dengan jelas.
+- **Tanda bahaya tetap ada tanpa sinyal.** Suhu dinilai di HP (`public/js/temperature.js`) dengan aturan yang sama dengan server. Kalimat (`public/js/health-texts.js`) dan tabel ujinya dibuat otomatis oleh server; jangan disunting di sini. Untuk itu tanggal lahir dan kontak darurat disimpan di HP dan dihapus saat keluar.
 - Asisten hanya menyiapkan draf. Tidak ada yang tersimpan sebelum tombol Simpan ditekan.
 - Unggahan (`public/js/uploads.js`) menyimpan berkas di IndexedDB sampai Drive menerimanya. Jalur langsung ke Google dicoba dulu, lalu lewat server.
 

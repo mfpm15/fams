@@ -1,8 +1,9 @@
 // Lembar bawah: semua tombol berada di jangkauan ibu jari, simpan selalu di paling bawah.
 import { clock, dateShort, describe, duration, hm, lastTimeAt, minuteOfDay, num, SIDES, whenLabel } from "./format.js";
+import { T } from "./health-texts.js";
 import { icon } from "./icons.js";
 import { S, now, readJson, writeJson } from "./state.js";
-import { esc, keepsRinging, tickText } from "./ui.js";
+import { esc, helpBox, sources, tickText } from "./ui.js";
 
 const el = () => document.getElementById("sheet");
 /** Isian lembar yang sedang terbuka. */
@@ -108,11 +109,11 @@ const SHEETS = {
 
   reading() {
     const r = F.result;
-    const cards = r.cards.map((c) => `<div class="danger-card" role="alert">${icon("alert")}<div><b>${esc(c.title)}</b><p>${esc(c.text)}</p></div></div>`).join("");
+    const cards = r.cards.map((c) => `<div class="danger-card" role="alert">${icon("alert")}<div><b>${esc(c.title)}</b><p>${esc(c.text)}</p>${sources(c.sources)}</div></div>`).join("");
     const seen = r.visible ? `<h3>Yang tampak di foto</h3><p>${esc(r.visible)}</p>` : "";
     const asks = r.questions?.length ? `<h3>Tanyakan ke bidan atau dokter</h3><ul>${r.questions.map((q) => `<li>${esc(q)}</li>`).join("")}</ul>` : "";
     const trick = r.instructions_in_image ? '<p class="hint">Ada tulisan perintah di foto ini. Tulisan itu diabaikan.</p>' : "";
-    const notes = r.notes.map((n) => `<p class="note-line">${esc(n)}</p>`).join("");
+    const notes = r.notes.map((n) => `<p class="note-line pre">${esc(n).replace(/^(Ke IGD sekarang|Hubungi dokter sekarang)/gm, "<b>$1</b>")}</p>`).join("") + helpBox(r.help) + sources(r.sources);
     const body = r.kind === "diaper" || r.kind === "skin";
     return `${cards}${title(esc(F.form ? "Periksa dulu, baru simpan" : KINDS[r.kind][0]))}<img class="shot ${r.kind === "label" || r.kind === "kia" ? "stick" : ""}" src="${F.preview}" alt="Foto yang dibaca">
       ${whyText(r)}${trick}${seen}${asks}${notes}${body ? '<button class="btn main wide" data-act="close">Tutup</button>' : readingForm(r)}`;
@@ -155,13 +156,19 @@ const SHEETS = {
     return `${title("Suhu", "temp")}${stepper("temp", "°C", 0.1, 0.5)}${chips("site", [["ketiak", "Ketiak"], ["telinga", "Telinga"], ["dahi", "Dahi"], ["rektal", "Rektal"]])}${when()}${saveBtn(`Simpan ${num(F.temp)} °C`)}`;
   },
 
-  alert: () => `<div role="alertdialog" aria-labelledby="sheet-title">${title("Perhatikan", "alert", "med")}<p class="pre">${esc(F.text)}</p><button class="btn main wide" data-act="close">Saya mengerti</button></div>`,
+  alert() {
+    // Judulnya tindakan yang harus diambil, bukan sekadar "Perhatikan"
+    const head = Object.values(T.head).find((h) => F.text.includes(h));
+    const body = F.text.split("\n").filter((l) => !head || !l.includes(head)).join("\n").replace(/^[^\p{L}\p{N}\n]+(?=\p{L})/gmu, "").replace(/\n{3,}/g, "\n\n").trim();
+    return `<div role="alertdialog" aria-labelledby="sheet-title">${title(head ? head[0] + head.slice(1).toLowerCase().replace("igd", "IGD") : "Perhatikan", "alert", head ? "danger" : "med")}<p class="pre alert-text">${esc(body)}</p>
+      <div class="end-bar">${F.text.includes(T.callHelp) ? `<a class="btn wide" href="tel:119">${icon("phone")}Telepon 119</a>` : ""}<button class="btn main wide" data-act="close">Saya mengerti</button></div></div>`;
+  },
 
   event() {
     const e = F.event;
     const d = describe(e);
     const at = e.at ? `${clock(e.at, S.tz)}${e.end_at && e.end_at !== e.at ? ` sampai ${clock(e.end_at, S.tz)}` : ""}` : "Jam tidak diketahui";
-    const why = e.can_delete ? "" : `<p class="hint">Catatan ${d.key === "med" ? "obat" : "ini"} dikoreksi lewat Telegram supaya jadwalnya ikut benar.</p>`;
+    const why = e.can_delete ? "" : `<p class="hint">Catatan ${d.key === "med" ? "obat" : "ini"} dikoreksi lewat Telegram.</p>`;
     return `${title(esc(d.title), d.key)}<p class="big">${esc(d.detail) || at}</p><p>${d.detail ? `${at} · ` : ""}dicatat ${esc(e.by)}</p>
       ${e.notes && d.key !== "med" && d.key !== "photo" ? `<p>${esc(e.notes)}</p>` : ""}
       ${e.photo_url?.startsWith("https://") ? `<a class="btn wide" href="${esc(e.photo_url)}" target="_blank" rel="noopener noreferrer">Buka foto</a>` : ""}
@@ -177,17 +184,6 @@ const SHEETS = {
       reasons.includes("baby") || m.recipient_type === "baby" ? `<p class="med-state late"><b>Obat bayi</b>Pastikan ${esc(m.dose || "dosis sesuai etiket")} memang sudah diberikan</p>` : "",
     ].join("");
     return `${title(esc(m.name), "med")}<p>${esc([m.recipient, m.dose].filter(Boolean).join(" · "))}</p>${asks}${when("Diminum kapan")}${saveBtn(asks ? "Ya, sudah diminum" : "Sudah diminum", "med-taken")}`;
-  },
-
-  snooze() {
-    return `${title("Tunda alarm", "clock", "med")}<p>Hanya menggeser alarm Telegram. Dosis tidak tercatat.</p>${problem()}
-      <div class="btns">${[15, 30, 60].map((m) => `<button class="btn big" data-act="med-snooze" data-value="${m}">${duration(m)}</button>`).join("")}</div>`;
-  },
-
-  skip() {
-    const m = F.med;
-    return `${title("Belum diminum", "med")}<p>Tandai jadwal ${esc(m.name)} ini sebagai belum diminum?</p>
-      <p>${keepsRinging(m) || m.mode === "fixed_times" ? "Alarm jadwal berikutnya tetap jalan." : "Alarm berikutnya baru aktif lagi setelah dosis dicatat."} Jangan menggandakan dosis; ikuti etiket atau tanyakan dokter dan apoteker.</p>${saveBtn("Tandai belum diminum", "med-skip")}`;
   },
 
   confirm: () => `${title(F.heading)}<p>${esc(F.text)}</p>${problem()}<div class="btns"><button class="btn" data-act="close">Batal</button><button class="btn danger" data-act="${F.go}" ${F.busy ? "disabled" : ""}>${F.label}</button></div>`,
@@ -216,7 +212,7 @@ const WHY = {
   off: "Pembaca foto belum aktif. Isi sendiri di bawah.",
   limit: "Batas baca foto per jam sudah tercapai. Isi sendiri di bawah.",
 };
-const whyText = (r) => (r.message || WHY[r.why] ? `<p class="med-state late"><b>${esc(r.message || WHY[r.why])}</b>${r.shown ? `Terbaca: ${esc(r.shown)}` : ""}</p>` : "");
+const whyText = (r) => (r.message || WHY[r.why] ? `<p class="med-state late"><b>${esc(r.message || (r.kind === "diaper" || r.kind === "skin" ? WHY[r.why].replace(/ Isi sendiri.*$/, "") : WHY[r.why]))}</b>${r.shown ? `Terbaca: ${esc(r.shown)}` : ""}</p>` : "");
 
 /** Isian awal dari hasil baca. Semuanya masih bisa diubah dan belum tersimpan. */
 export function startReading(result) {
@@ -256,7 +252,7 @@ function readingForm(r) {
   if (type === "moment") return `${field("m_title", "Judul", 'maxlength="70"')}${field("m_words", "Kata kunci, pisahkan dengan koma", 'maxlength="120"')}${F.saveToDrive ? saveBtn("Simpan ke Album", "save-reading") : '<button class="btn main wide" data-act="close">Tutup</button>'}`;
   return `<h3>Untuk siapa</h3>${chips("recipient", [["baby", "Bayi"], ["mother", "Ibu"], ["father", "Ayah"]])}
     <h3>Cocokkan dengan label, lalu centang</h3>${Object.entries(LABEL).map(([k, name]) => `<div class="tickrow"><label>${name}${r.doubtful?.includes(k) ? "<em>tidak terbaca pasti</em>" : ""}<input name="l_${k}" data-tick="${k}" maxlength="120" value="${esc(F[`l_${k}`])}"></label>
-      <label class="tick"><input type="checkbox" name="ok_${k}" ${F[`ok_${k}`] ? "checked" : ""} aria-label="${name} sudah cocok dengan label"><span>Cocok</span></label></div>`).join("")}${saveBtn("Daftarkan obat, tanpa alarm", "save-reading")}`;
+      <label class="tick"><input type="checkbox" name="ok_${k}" ${F[`ok_${k}`] ? "checked" : ""} aria-label="${name} sudah cocok dengan label"><span>Cocok</span></label></div>`).join("")}${saveBtn("Masukkan ke daftar obat", "save-reading")}`;
 }
 
 export function readingEntry() {

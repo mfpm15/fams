@@ -1,13 +1,15 @@
 // Isi tiap halaman. Fungsi di sini hanya mengubah keadaan menjadi HTML.
 import { age, clock, dateLong, dateShort, dayName, duration, minuteOfDay, num, partOfDay, SIDES, whenLabel } from "./format.js";
+import { T } from "./health-texts.js";
 import { icon, windowScene } from "./icons.js";
 import { S, now, persistent, queue, uploads } from "./state.js";
-import { agoText, blank, keepsRinging, esc, eventRow, loading, ribbon, segments, tickText, timerName, totalsLine, waitingRow } from "./ui.js";
+import { contactsLine } from "./temperature.js";
+import { agoText, blank, esc, eventRow, helpBox, loading, ribbon, segments, sources, tickText, timerName, totalsLine, waitingRow } from "./ui.js";
 
 const TABS = [["home", "Beranda"], ["log", "Log"], ["plus", "Catat"], ["health", "Kesehatan"], ["more", "Lainnya"]];
 
 export function nav(page) {
-  const main = { ask: "more", photos: "more", summary: "more", recap: "more" }[page] || page;
+  const main = { ask: "more", photos: "more", summary: "more", recap: "more", danger: "more" }[page] || page;
   return TABS.map(([k, label]) =>
     k === "plus"
       ? `<button class="nav-plus" data-act="quick" aria-label="Catat sesuatu">${icon("plus")}</button>`
@@ -104,11 +106,7 @@ export function home() {
   </div>`;
   const pump = `<button class="card strip t-pump" data-act="open" data-sheet="pump"><span class="dot">${icon("pump")}</span><span><b>Pompa</b>
     <small>${h.pump ? agoText(h.pump.at) : "Belum ada catatan"}</small></span><span class="strip-end"><b>${num(t.pump_ml)} ml</b><small>hari ini</small></span></button>`;
-  // Satu baris saja, supaya tombol catat tidak terdorong ke bawah
-  const due = [h.ask_meds && `${h.ask_meds} perlu dijawab`, h.unmarked_meds && `${h.unmarked_meds} belum ditandai`].filter(Boolean);
-  const meds = due.length
-    ? `<a class="card strip warn" href="#/health" data-act="to-meds"><span class="dot">${icon("med")}</span><span><b>Obat: ${due.join(", ")}</b><small>${h.ask_meds ? "Alarmnya berhenti sampai dijawab" : "Jadwalnya sudah lewat"}</small></span>${icon("right")}</a>` : "";
-  return `<main>${greet}${connection()}${h.timers.map(timerCard).join("")}${h.resumable.map(resumeCard).join("")}${meds}${cards}${five}${pump}
+  return `<main>${greet}${connection()}${h.timers.map(timerCard).join("")}${h.resumable.map(resumeCard).join("")}${cards}${five}${pump}
     ${waitingList()}
     <section class="card list"><h2>Terbaru<a class="link" href="#/log">Lihat semua</a></h2>
     ${h.recent.length ? h.recent.map((e) => eventRow(e)).join("") : blank("note", "Belum ada catatan", "Ketuk salah satu tombol di atas untuk mulai.")}</section></main>`;
@@ -159,31 +157,21 @@ const needSignal = () => (S.online ? loading(3) : blank("cloud", "Menunggu sinya
 function medSchedule(m) {
   if (m.mode === "interval" && m.interval_minutes) return `Tiap ${duration(m.interval_minutes)}`;
   if (m.mode === "fixed_times") return `Jam ${m.times.join(", ")}`;
-  return m.mode === "prn" ? "Bila perlu" : "Catatan saja";
+  return m.frequency || (m.mode === "prn" ? "Bila perlu" : "");
 }
 
 function meds() {
   if (!S.meds) return needSignal();
-  if (!S.meds.meds.length) return `<section class="card">${blank("med", "Belum ada obat", "Tambahkan lewat Telegram dengan <code>/obat_baru</code>.")}</section>`;
+  const silent = S.meds.alarms ? "" : `<p class="notice quiet">${icon("bell-off")}<span><b>Aplikasi ini tidak membunyikan alarm obat.</b> Bila perlu, pasang alarm di HP.</span></p>`;
+  if (!S.meds.meds.length) return `${silent}<section class="card">${blank("med", "Belum ada obat", "Foto labelnya lewat tombol tambah di bawah, atau tambahkan lewat Telegram dengan <code>/obat_baru</code>.")}</section>`;
   const today = S.home?.today;
-  return S.meds.meds.map((m) => {
-    const planned = m.planned_at ? whenLabel(m.planned_at, S.tz, today) : "";
-    const status = {
-      ask: `<p class="med-state late"><b>Masih diminum atau sudah selesai?</b>Alarmnya berhenti sampai dijawab${m.planned_at ? `. Jadwal terakhir ${planned}` : ""}</p>`,
-      unmarked: `<p class="med-state late"><b>Jadwal ${planned} belum ditandai</b>${m.next_alarm_at ? `Alarm diulang ${whenLabel(m.next_alarm_at, S.tz, today)}` : keepsRinging(m) ? "Alarm jadwal berikutnya tetap jalan" : "Alarm berikutnya baru dibuat setelah obat ini ditandai"}</p>`,
-      no_schedule: '<p class="med-state late"><b>Tidak ada alarm berikutnya</b>Alarm aktif lagi setelah dosis dicatat</p>',
-      upcoming: `<p class="med-state"><b>Berikutnya ${planned}</b></p>`,
-      as_needed: "", paused: '<p class="med-state"><b>Sedang dijeda</b>Lanjutkan lewat Telegram</p>',
-    }[m.state];
-    const missed = m.missed && m.state !== "ask"
-      ? `<p class="med-state late"><b>${m.missed === 1 ? "Dosis" : `${m.missed} dosis`} sebelumnya belum ditandai</b>Terakhir ${whenLabel(m.missed_last_at, S.tz, today)}${now() - m.missed_last_at < 86400 ? ". Kalau memang diminum, pilih Jam lain" : ""}</p>` : "";
+  return silent + S.meds.meds.map((m) => {
     const facts = [m.dose, m.strength, medSchedule(m), m.meal].filter(Boolean).map(esc).join(" · ");
     const btn = (act, label, cls = "") => `<button class="btn ${cls}" data-act="med" data-id="${m.id}" data-op="${act}">${label}</button>`;
-    const actions = m.state === "paused" ? "" : m.state === "ask" ? `<div class="btns">${btn("yes", "Masih diminum", "main")}${btn("no", "Sudah selesai")}</div>` : `<div class="btns">${btn("taken", `${icon("check")}Sudah diminum`, m.state === "upcoming" ? "" : "main")}${btn("other", "Jam lain")}
-      ${m.state === "unmarked" ? btn("snooze", "Tunda") + btn("skip", "Belum diminum") : ""}</div>`;
-    return `<section class="card med ${m.state}"><span class="who ${m.recipient_type === "baby" ? "baby" : ""}">${esc(m.recipient)}</span><h2>${esc(m.name)}</h2>
-      <p class="facts">${facts}</p>${m.note ? `<p class="facts">${esc(m.note)}</p>` : ""}${status}${missed}
-      <p class="facts">${m.last_at ? `Terakhir ${whenLabel(m.last_at, S.tz, today)} oleh ${esc(m.last_by)}` : "Belum pernah dicatat"}</p>${actions}</section>`;
+    return `<section class="card med"><span class="who ${m.recipient_type === "baby" ? "baby" : ""}">${esc(m.recipient)}</span><h2>${esc(m.name)}</h2>
+      <p class="facts">${facts}</p>${m.note ? `<p class="facts">${esc(m.note)}</p>` : ""}
+      <p class="med-state">${m.last_at ? `<b>Terakhir ${whenLabel(m.last_at, S.tz, today)}</b>dicatat ${esc(m.last_by)}` : "<b>Belum pernah dicatat</b>"}</p>
+      ${m.paused ? '<p class="facts">Sedang dijeda. Lanjutkan lewat Telegram.</p>' : `<div class="btns">${btn("taken", `${icon("check")}Sudah diminum`, "main")}${btn("other", "Jam lain")}</div>`}</section>`;
   }).join("") + '<p class="hint">Dosis terlewat? Jangan digandakan. Ikuti etiket atau tanyakan dokter dan apoteker.</p>';
 }
 
@@ -235,6 +223,7 @@ export function more(theme) {
   const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
   return `<main><header class="page"><h1>Lainnya</h1></header>${connection()}
     <section class="card list">${act("who", "user", S.me ? esc(S.me.name) : "Pilih nama", "Pencatat di HP ini")}</section>
+    <section class="card list">${link("#/danger", "alert", "Tanda bahaya", "Kapan harus ke IGD, bisa dibuka tanpa sinyal")}</section>
     <section class="card list">${link("#/photos", "photo", "Album", "Foto dan video asli di Google Drive")}${link("#/ask", "chat", "Asisten", "Tanya, catat lewat cerita, baca foto")}
       ${link("#/summary", "note", "Ringkasan untuk dokter", "7 hari terakhir, siap cetak")}${act("export", "file", "Unduh data", "30 hari terakhir, format CSV")}</section>
     <section class="card"><h2>Tampilan</h2><div class="chips">${THEMES.map(([k, label]) => `<button class="chip" aria-pressed="${k === theme}" data-act="theme" data-value="${k}">${label}</button>`).join("")}</div></section>
@@ -248,6 +237,14 @@ const back = (title, to = "more") => `<header class="page back"><a class="round"
 export function summary() {
   const text = S.summary;
   return `<main class="print">${back("Ringkasan untuk dokter")}${connection()}${text ? `<section class="card pre">${esc(text)}</section><div class="btns"><button class="btn main" data-act="print">Cetak</button>${navigator.share ? '<button class="btn" data-act="share">Bagikan</button>' : ""}</div>` : needSignal()}</main>`;
+}
+
+/** Teks tersimpan di HP, jadi halaman ini tetap ada tanpa sinyal. */
+export function danger() {
+  const [[, first], ...rest] = T.emergency;
+  return `<main>${back("Tanda bahaya")}<section class="card danger-page"><p class="first">${esc(first)}</p>${helpBox([T.callHelp, contactsLine(S.contacts)])}</section>
+    <section class="card"><dl>${rest.map(([name, text]) => `<dt>${esc(name)}</dt><dd>${esc(text)}</dd>`).join("")}</dl>${sources(T.emergencySources)}</section>
+    <p class="hint">Aplikasi ini hanya pencatat, bukan pengganti Buku KIA atau pemeriksaan bidan dan dokter.</p></main>`;
 }
 
 const size = (n) => (n > 1048576 ? `${num(n / 1048576)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);

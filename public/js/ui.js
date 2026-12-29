@@ -96,7 +96,10 @@ export const segments = (act, chosen, options) =>
     .map(([k, label]) => `<button role="tab" aria-selected="${k === chosen}" data-act="${act}" data-value="${k}">${label}</button>`)
     .join("")}</div>`;
 
-/** Server dengan alarm baru mengirim `missed`; server lama berhenti berbunyi saat dosis lupa ditandai. */
-export const keepsRinging = (med) => med.missed !== undefined;
+export const sources = (list) =>
+  list?.length ? `<details class="sources"><summary>Sumber</summary><ul>${list.map((s) => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.name)}</a></li>`).join("")}</ul></details>` : "";
+/** Cara meminta pertolongan, sama di semua kartu tingkat IGD. */
+export const helpBox = (lines) =>
+  lines?.length ? `<div class="help-box">${lines.map((l) => `<p>${esc(l)}</p>`).join("")}<a class="btn wide" href="tel:119">${icon("phone")}Telepon 119</a></div>` : "";
 
 export const timerName = (kind) => typeName({ dbf: "breast" }[kind] || kind);

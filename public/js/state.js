@@ -1,4 +1,5 @@
-// Keadaan aplikasi. Yang disimpan di HP hanya: nama pencatat, antrean, tema, dan pilihan terakhir.
+// Keadaan aplikasi. Yang disimpan di HP hanya: nama pencatat, antrean, tema, pilihan terakhir, serta tanggal
+// lahir dan kontak darurat supaya tanda bahaya tetap bisa dinilai tanpa sinyal. Semua dihapus saat keluar.
 import { call, newId, post } from "./api.js";
 import { createQueue } from "./queue.js";
 import { browserStore, createUploads } from "./uploads.js";
@@ -6,7 +7,7 @@ import { browserStore, createUploads } from "./uploads.js";
 export const S = {
   phase: "boot", // boot | login | who | ready | away (dibuka tanpa sinyal)
   online: true,
-  me: null, caregivers: [], bodyNote: "", tz: "Asia/Jakarta", skew: 0,
+  me: null, caregivers: [], bodyNote: "", birth: null, contacts: "", tz: "Asia/Jakarta", skew: 0,
   home: null, homeAt: 0,
   logTab: "day", date: null, days: {}, history: null,
   healthTab: "med", meds: null, growth: null,
@@ -88,6 +89,6 @@ export function forgetEverything() {
     if (k?.startsWith("fams.") && k !== "fams.theme") storage.removeItem(k);
   }
   Object.assign(S, {
-    me: null, caregivers: [], home: null, homeAt: 0, days: {}, history: null, meds: null, growth: null, album: null, albumQuery: "", recap: null, summary: "", chat: [],
+    me: null, birth: null, contacts: "", caregivers: [], home: null, homeAt: 0, days: {}, history: null, meds: null, growth: null, album: null, albumQuery: "", recap: null, summary: "", chat: [],
   });
 }

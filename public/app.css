@@ -81,7 +81,8 @@ main > * { min-width: 0; }
 .center { text-align: center; }
 .big { font-size: 1.5rem; font-weight: 850; line-height: 1.15; letter-spacing: -.01em; }
 .pre { white-space: pre-line; }
-.link { color: var(--t, var(--ink)); font-weight: 800; font-size: .875rem; text-decoration: underline; text-underline-offset: 3px; padding: .625rem .25rem; }
+.notice.quiet { background: var(--card); color: var(--ink); }
+.link { color: var(--t, var(--ink)); font-weight: 800; font-size: .875rem; text-decoration: underline; text-underline-offset: 3px; padding: .625rem .25rem; min-height: 44px; display: inline-flex; align-items: center; }
 .notice { display: flex; gap: .75rem; align-items: center; background: var(--late-bg); color: var(--late); border-radius: 18px; padding: .75rem 1rem; font-size: .9375rem; }
 
 /* Kartu sapaan */
@@ -120,8 +121,6 @@ main > * { min-width: 0; }
 .strip { display: grid; grid-template-columns: auto 1fr auto; gap: .75rem; align-items: center; padding: .75rem 1rem; }
 .strip b, .strip small { display: block; }
 .strip-end { text-align: right; }
-.strip.warn { background: var(--late-bg); color: var(--late); --s: transparent; --t: var(--late); }
-.strip.warn small { color: inherit; }
 .dot { width: 2.75rem; height: 2.75rem; border-radius: 16px; display: grid; place-items: center; background: var(--s); color: var(--t); flex: none; }
 .five { display: grid; grid-template-columns: repeat(5, 1fr); gap: .375rem; padding: .25rem 0; }
 .five button, .grid button { display: grid; justify-items: center; gap: .375rem; font-weight: 800; font-size: .875rem; }
@@ -145,7 +144,7 @@ button.row:active, a.row:active, .card.last:active, .card.day:active { backgroun
 .timer-top { display: grid; grid-template-columns: auto 1fr auto; gap: .75rem; align-items: center; }
 .timer .tick { font-size: 1.75rem; font-weight: 850; stroke: none; color: var(--t); }
 .timer small { color: var(--t); }
-.timer .link { justify-self: center; padding: 0 0 .25rem; }
+.timer .link { justify-self: center; padding: 0 .5rem; margin-bottom: -.5rem; }
 .tick { stroke-width: 1.3; }
 
 /* Tombol */
@@ -168,7 +167,7 @@ button:disabled { opacity: .55; cursor: default; }
 .chip[aria-pressed="true"] { background: var(--night); color: var(--on-night); }
 main > .chips .chip { background: var(--card); }
 .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--line); border-radius: 16px; padding: .25rem; }
-.seg button { min-height: 2.625rem; border-radius: 12px; text-align: center; font-weight: 800; color: var(--muted); }
+.seg button { min-height: 2.75rem; border-radius: 12px; text-align: center; font-weight: 800; color: var(--muted); }
 .seg [aria-selected="true"] { background: var(--card); color: var(--ink); box-shadow: var(--shadow); }
 
 /* Log */
@@ -296,6 +295,23 @@ textarea { width: 100%; font: inherit; font-size: 1rem; font-weight: 600; line-h
 .sheet .wide + .hint { margin-top: .875rem; padding: 0; }
 .danger-card { display: grid; grid-template-columns: auto 1fr; gap: .75rem; background: var(--danger); color: var(--card); border-radius: 18px; padding: .875rem 1rem; margin-bottom: 1rem; }
 .danger-card b { font-weight: 900; font-size: 1.0625rem; }
+.danger-card a, .danger-card summary { color: inherit; }
+.sources { font-size: .875rem; margin-top: .625rem; }
+.sources summary { min-height: 44px; display: flex; align-items: center; font-weight: 800; cursor: pointer; }
+.sources li a { display: inline-flex; align-items: center; min-height: 44px; }
+.sources ul { padding-left: 1.125rem; display: grid; gap: .5rem; overflow-wrap: anywhere; }
+.help-box { border: 2px solid var(--danger); border-radius: 18px; padding: .875rem 1rem; margin-top: 1rem; display: grid; gap: .625rem; overflow-wrap: anywhere; }
+.help-box p:first-child { font-weight: 800; }
+.end-bar { position: sticky; bottom: 0; background: var(--card); padding: .75rem 0 .25rem; display: grid; gap: .625rem; }
+.end-bar .btn { margin: 0; }
+.t-danger { color: var(--danger); --t: var(--danger); --s: var(--late-bg); }
+.danger-page .first { font-size: 1.1875rem; font-weight: 850; color: var(--danger); }
+.card dl { display: grid; gap: .25rem; }
+.card dt { font-weight: 850; margin-top: .625rem; }
+.card dt:first-child { margin-top: 0; }
+.card dd { margin: 0; }
+.card dd::first-letter { text-transform: uppercase; }
+.note-line b { color: var(--danger); font-weight: 900; }
 .note-line { font-size: .9375rem; color: var(--muted); margin-top: .75rem; }
 .sheet ul { padding-left: 1.25rem; display: grid; gap: .375rem; }
 .tickrow { display: grid; grid-template-columns: 1fr auto; gap: .75rem; align-items: end; }

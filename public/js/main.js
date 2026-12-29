@@ -1,13 +1,15 @@
 // Titik masuk: alur masuk, pengambilan data, dan semua ketukan.
 import { call, download, newId, post, setCsrf } from "./api.js";
 import { clock, shiftDay } from "./format.js";
+import { T } from "./health-texts.js";
 import * as sheet from "./sheets.js";
 import { forgetEverything, now, onArchived, onDelivered, onPaint, queue, readJson, repaint, S, storage, syncClock, thumbWith, uploads, writeJson } from "./state.js";
+import { contactsLine, offlineTemperatureAlert } from "./temperature.js";
 import { refreshClocks } from "./ui.js";
 import * as views from "./views.js";
 
 const $ = (id) => document.getElementById(id);
-const PAGES = ["home", "log", "health", "more", "photos", "ask", "summary", "recap"];
+const PAGES = ["home", "log", "health", "more", "photos", "ask", "summary", "recap", "danger"];
 const page = () => PAGES.find((p) => location.hash === `#/${p}`) || "home";
 const theme = () => storage.getItem("fams.theme") || "auto";
 
@@ -149,9 +151,11 @@ async function refreshAgain() {
 function acceptSession(s) {
   setCsrf(s.csrf);
   syncClock(s.server_now);
-  Object.assign(S, { online: true, bodyNote: s.body_photo_note || "", me: s.me, caregivers: s.caregivers, tz: s.timezone, error: "" });
+  Object.assign(S, { online: true, bodyNote: s.body_photo_note || "", birth: s.birth_date || null, contacts: s.emergency_contacts || "", me: s.me, caregivers: s.caregivers, tz: s.timezone, error: "" });
   writeJson("fams.me", s.me);
   writeJson("fams.tz", s.timezone);
+  writeJson("fams.birth", S.birth);
+  writeJson("fams.contacts", S.contacts);
   S.phase = !s.me && s.caregivers.length ? "who" : "ready";
   forceRender();
   return refresh();
@@ -161,6 +165,8 @@ async function boot() {
   S.me = readJson("fams.me");
   S.tz = readJson("fams.tz", S.tz);
   S.skew = readJson("fams.skew", 0);
+  S.birth = readJson("fams.birth");
+  S.contacts = readJson("fams.contacts", "");
   // HP yang sudah dikenal langsung bisa mencatat; sesi diperiksa sambil jalan
   if (S.me) S.phase = "ready";
   repaint();
@@ -195,8 +201,7 @@ onDelivered((item, reply) => {
   if (reply.red_flag && reply.alert) sheet.open("alert", { text: `Catatan pukul ${clock(item.occurred_at, S.tz)} baru terkirim.\n\n${reply.alert}` });
 });
 
-const LOCAL_TEMP_NOTE =
-  "Suhu tersimpan di HP, tetapi penilaian tanda bahaya baru berjalan saat tersambung.\n\nJangan menunggu aplikasi: suhu 38 °C atau lebih, atau di bawah 36,5 °C pada bayi baru lahir, perlu segera dibicarakan dengan bidan, dokter, atau IGD.";
+const todayHere = () => new Date(now() * 1000).toLocaleDateString("en-CA", { timeZone: S.tz });
 
 async function record(kind, at, data) {
   sheet.set({ busy: true, error: "" });
@@ -207,9 +212,9 @@ async function record(kind, at, data) {
     return;
   }
   navigator.vibrate?.(12);
-  const temp = kind === "temperature" ? Number(data.temp) : null;
+  const local = done.state === "waiting" && kind === "temperature" && offlineTemperatureAlert(Number(data.temp), { birth: S.birth, today: todayHere(), contacts: S.contacts });
   if (done.state === "sent" && done.reply.red_flag && done.reply.alert) sheet.open("alert", { text: done.reply.alert });
-  else if (done.state === "waiting" && temp !== null && (temp >= 37.6 || temp < 36.5)) sheet.open("alert", { text: LOCAL_TEMP_NOTE });
+  else if (local) sheet.open("alert", { text: local.text });
   else sheet.close();
   if (done.state === "waiting") {
     S.online = false;
@@ -257,7 +262,6 @@ async function changeEvent(id, rev, action, extra, message) {
 
 const findEvent = (id) => [...(S.home?.recent || []), ...(S.days[S.date]?.events || [])].find((e) => e.id === Number(id));
 const findMed = (id) => S.meds?.meds.find((m) => m.id === Number(id));
-const medRef = (m) => ({ rev: m.rev, occurrence_id: m.occurrence_id });
 
 function goDay(step) {
   const today = S.home?.today;
@@ -362,26 +366,21 @@ const actions = {
     const med = findMed(el.dataset.id);
     if (!med) return;
     const op = el.dataset.op;
-    if (op === "yes") command(`/api/meds/${med.id}/still`, { ...medRef(med), yes: true }, (out) => (out.next_at ? "Alarm jalan lagi" : "Tanggal selesainya sudah lewat, perbarui di Telegram"));
-    else if (op === "no") sheet.open("confirm", { med, heading: "Obat sudah selesai?", text: `${med.name} ditutup dan tidak punya alarm lagi.`, go: "med-finished", label: "Ya, selesai" });
-    else if (op === "taken" && med.recipient_type !== "baby") {
-      command(`/api/meds/${med.id}/taken`, { ...medRef(med), occurred_at: now() }, "Dosis dicatat").then((out) => {
+    if (op === "taken" && med.recipient_type !== "baby") {
+      command(`/api/meds/${med.id}/taken`, { rev: med.rev, occurred_at: now() }, "Dosis dicatat").then((out) => {
         // Ada catatan yang baru: minta kepastian lewat lembar
         if (!out && !sheet.isOpen() && S.online && S.phase === "ready" && lastConfirm) sheet.open("taken", { med, ...lastConfirm });
         lastConfirm = null;
       });
-    } else sheet.open(op === "other" || op === "taken" ? "taken" : op, { med, when: op === "other" ? "clock" : 0 });
+    } else sheet.open("taken", { med, when: op === "other" ? "clock" : 0 });
   },
   "med-taken": () => {
     const { med, reasons = [] } = sheet.F;
     const at = sheet.chosenTime();
     if (!at) return sheet.set({ error: "Isi jamnya dulu." });
     const confirmed = [...new Set([...reasons, ...(med.recipient_type === "baby" ? ["baby"] : [])])];
-    return command(`/api/meds/${med.id}/taken`, { ...medRef(med), occurred_at: at, confirmed }, "Dosis dicatat");
+    return command(`/api/meds/${med.id}/taken`, { rev: med.rev, occurred_at: at, confirmed }, "Dosis dicatat");
   },
-  "med-snooze": (el) => command(`/api/meds/${sheet.F.med.id}/snooze`, { ...medRef(sheet.F.med), minutes: Number(el.dataset.value) }, "Alarm ditunda"),
-  "med-finished": () => command(`/api/meds/${sheet.F.med.id}/still`, { ...medRef(sheet.F.med), yes: false }, "Obat ditutup"),
-  "med-skip": () => command(`/api/meds/${sheet.F.med.id}/skip`, medRef(sheet.F.med), "Ditandai belum diminum"),
   "log-tab": (el) => {
     S.logTab = el.dataset.value;
     repaint();
@@ -628,7 +627,14 @@ async function usePhoto({ save, read }) {
     form.append("photo", await smaller(file, 1568, 0.88), "foto.jpg");
     result = await call("/api/photo/read", { method: "POST", form, timeout: 25000 });
   } catch (e) {
-    result = { ok: false, why: "failed", kind, cards: [], notes: [], message: e.network ? "" : e.message };
+    // Teks wajib untuk foto popok dan kulit tetap tampil walau server tidak menjawab
+    const body = kind === "diaper" || kind === "skin";
+    const notes = body ? [T.unreadable, T.bodyWatch, ...(kind === "skin" ? [T.skinYellow] : [])] : [];
+    result = {
+      ok: false, why: "failed", kind, cards: [], notes, message: e.network ? "" : e.message,
+      sources: body ? [...T.bodySources, ...(kind === "skin" ? T.skinSources.filter((x) => !T.bodySources.some((y) => y.url === x.url)) : [])] : [],
+      help: body ? [T.callHelp, contactsLine(S.contacts)] : [],
+    };
     if (e.network || e.status === 401) trouble(e, { quiet: true });
   }
   S.chat.push({ mine: true, text: `Foto dibaca: ${sheet.KINDS[kind][0]}` });

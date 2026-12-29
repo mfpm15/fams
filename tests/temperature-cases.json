@@ -1,0 +1,725 @@
+{
+ "today": "2031-08-20",
+ "cases": [
+  {
+   "age": "17 hari",
+   "birth": "2031-08-03",
+   "temp": 35.9,
+   "level": "igd"
+  },
+  {
+   "age": "17 hari",
+   "birth": "2031-08-03",
+   "temp": 36.0,
+   "level": "soon"
+  },
+  {
+   "age": "17 hari",
+   "birth": "2031-08-03",
+   "temp": 36.4,
+   "level": "soon"
+  },
+  {
+   "age": "17 hari",
+   "birth": "2031-08-03",
+   "temp": 36.5,
+   "level": "none"
+  },
+  {
+   "age": "17 hari",
+   "birth": "2031-08-03",
+   "temp": 37.4,
+   "level": "none"
+  },
+  {
+   "age": "17 hari",
+   "birth": "2031-08-03",
+   "temp": 37.5,
+   "level": "soon"
+  },
+  {
+   "age": "17 hari",
+   "birth": "2031-08-03",
+   "temp": 37.9,
+   "level": "soon"
+  },
+  {
+   "age": "17 hari",
+   "birth": "2031-08-03",
+   "temp": 38.0,
+   "level": "igd"
+  },
+  {
+   "age": "17 hari",
+   "birth": "2031-08-03",
+   "temp": 38.9,
+   "level": "igd"
+  },
+  {
+   "age": "17 hari",
+   "birth": "2031-08-03",
+   "temp": 39.0,
+   "level": "igd"
+  },
+  {
+   "age": "40 hari",
+   "birth": "2031-07-11",
+   "temp": 35.9,
+   "level": "igd"
+  },
+  {
+   "age": "40 hari",
+   "birth": "2031-07-11",
+   "temp": 36.0,
+   "level": "soon"
+  },
+  {
+   "age": "40 hari",
+   "birth": "2031-07-11",
+   "temp": 36.4,
+   "level": "soon"
+  },
+  {
+   "age": "40 hari",
+   "birth": "2031-07-11",
+   "temp": 36.5,
+   "level": "none"
+  },
+  {
+   "age": "40 hari",
+   "birth": "2031-07-11",
+   "temp": 37.4,
+   "level": "none"
+  },
+  {
+   "age": "40 hari",
+   "birth": "2031-07-11",
+   "temp": 37.5,
+   "level": "soon"
+  },
+  {
+   "age": "40 hari",
+   "birth": "2031-07-11",
+   "temp": 37.9,
+   "level": "soon"
+  },
+  {
+   "age": "40 hari",
+   "birth": "2031-07-11",
+   "temp": 38.0,
+   "level": "igd"
+  },
+  {
+   "age": "40 hari",
+   "birth": "2031-07-11",
+   "temp": 38.9,
+   "level": "igd"
+  },
+  {
+   "age": "40 hari",
+   "birth": "2031-07-11",
+   "temp": 39.0,
+   "level": "igd"
+  },
+  {
+   "age": "4 bulan",
+   "birth": "2031-04-20",
+   "temp": 35.9,
+   "level": "igd"
+  },
+  {
+   "age": "4 bulan",
+   "birth": "2031-04-20",
+   "temp": 36.0,
+   "level": "none"
+  },
+  {
+   "age": "4 bulan",
+   "birth": "2031-04-20",
+   "temp": 36.4,
+   "level": "none"
+  },
+  {
+   "age": "4 bulan",
+   "birth": "2031-04-20",
+   "temp": 36.5,
+   "level": "none"
+  },
+  {
+   "age": "4 bulan",
+   "birth": "2031-04-20",
+   "temp": 37.4,
+   "level": "none"
+  },
+  {
+   "age": "4 bulan",
+   "birth": "2031-04-20",
+   "temp": 37.5,
+   "level": "none"
+  },
+  {
+   "age": "4 bulan",
+   "birth": "2031-04-20",
+   "temp": 37.9,
+   "level": "none"
+  },
+  {
+   "age": "4 bulan",
+   "birth": "2031-04-20",
+   "temp": 38.0,
+   "level": "watch"
+  },
+  {
+   "age": "4 bulan",
+   "birth": "2031-04-20",
+   "temp": 38.9,
+   "level": "watch"
+  },
+  {
+   "age": "4 bulan",
+   "birth": "2031-04-20",
+   "temp": 39.0,
+   "level": "igd"
+  },
+  {
+   "age": "8 bulan",
+   "birth": "2030-12-20",
+   "temp": 35.9,
+   "level": "igd"
+  },
+  {
+   "age": "8 bulan",
+   "birth": "2030-12-20",
+   "temp": 36.0,
+   "level": "none"
+  },
+  {
+   "age": "8 bulan",
+   "birth": "2030-12-20",
+   "temp": 36.4,
+   "level": "none"
+  },
+  {
+   "age": "8 bulan",
+   "birth": "2030-12-20",
+   "temp": 36.5,
+   "level": "none"
+  },
+  {
+   "age": "8 bulan",
+   "birth": "2030-12-20",
+   "temp": 37.4,
+   "level": "none"
+  },
+  {
+   "age": "8 bulan",
+   "birth": "2030-12-20",
+   "temp": 37.5,
+   "level": "none"
+  },
+  {
+   "age": "8 bulan",
+   "birth": "2030-12-20",
+   "temp": 37.9,
+   "level": "none"
+  },
+  {
+   "age": "8 bulan",
+   "birth": "2030-12-20",
+   "temp": 38.0,
+   "level": "watch"
+  },
+  {
+   "age": "8 bulan",
+   "birth": "2030-12-20",
+   "temp": 38.9,
+   "level": "watch"
+  },
+  {
+   "age": "8 bulan",
+   "birth": "2030-12-20",
+   "temp": 39.0,
+   "level": "watch"
+  },
+  {
+   "age": "tidak diketahui",
+   "birth": null,
+   "temp": 35.9,
+   "level": "igd"
+  },
+  {
+   "age": "tidak diketahui",
+   "birth": null,
+   "temp": 36.0,
+   "level": "soon"
+  },
+  {
+   "age": "tidak diketahui",
+   "birth": null,
+   "temp": 36.4,
+   "level": "soon"
+  },
+  {
+   "age": "tidak diketahui",
+   "birth": null,
+   "temp": 36.5,
+   "level": "none"
+  },
+  {
+   "age": "tidak diketahui",
+   "birth": null,
+   "temp": 37.4,
+   "level": "none"
+  },
+  {
+   "age": "tidak diketahui",
+   "birth": null,
+   "temp": 37.5,
+   "level": "soon"
+  },
+  {
+   "age": "tidak diketahui",
+   "birth": null,
+   "temp": 37.9,
+   "level": "soon"
+  },
+  {
+   "age": "tidak diketahui",
+   "birth": null,
+   "temp": 38.0,
+   "level": "igd"
+  },
+  {
+   "age": "tidak diketahui",
+   "birth": null,
+   "temp": 38.9,
+   "level": "igd"
+  },
+  {
+   "age": "tidak diketahui",
+   "birth": null,
+   "temp": 39.0,
+   "level": "igd"
+  },
+  {
+   "age": "2 bulan kurang 1 hari",
+   "birth": "2031-06-21",
+   "temp": 35.9,
+   "level": "igd"
+  },
+  {
+   "age": "2 bulan kurang 1 hari",
+   "birth": "2031-06-21",
+   "temp": 36.0,
+   "level": "soon"
+  },
+  {
+   "age": "2 bulan kurang 1 hari",
+   "birth": "2031-06-21",
+   "temp": 36.4,
+   "level": "soon"
+  },
+  {
+   "age": "2 bulan kurang 1 hari",
+   "birth": "2031-06-21",
+   "temp": 36.5,
+   "level": "none"
+  },
+  {
+   "age": "2 bulan kurang 1 hari",
+   "birth": "2031-06-21",
+   "temp": 37.4,
+   "level": "none"
+  },
+  {
+   "age": "2 bulan kurang 1 hari",
+   "birth": "2031-06-21",
+   "temp": 37.5,
+   "level": "soon"
+  },
+  {
+   "age": "2 bulan kurang 1 hari",
+   "birth": "2031-06-21",
+   "temp": 37.9,
+   "level": "soon"
+  },
+  {
+   "age": "2 bulan kurang 1 hari",
+   "birth": "2031-06-21",
+   "temp": 38.0,
+   "level": "igd"
+  },
+  {
+   "age": "2 bulan kurang 1 hari",
+   "birth": "2031-06-21",
+   "temp": 38.9,
+   "level": "igd"
+  },
+  {
+   "age": "2 bulan kurang 1 hari",
+   "birth": "2031-06-21",
+   "temp": 39.0,
+   "level": "igd"
+  },
+  {
+   "age": "2 bulan",
+   "birth": "2031-06-20",
+   "temp": 35.9,
+   "level": "igd"
+  },
+  {
+   "age": "2 bulan",
+   "birth": "2031-06-20",
+   "temp": 36.0,
+   "level": "none"
+  },
+  {
+   "age": "2 bulan",
+   "birth": "2031-06-20",
+   "temp": 36.4,
+   "level": "none"
+  },
+  {
+   "age": "2 bulan",
+   "birth": "2031-06-20",
+   "temp": 36.5,
+   "level": "none"
+  },
+  {
+   "age": "2 bulan",
+   "birth": "2031-06-20",
+   "temp": 37.4,
+   "level": "none"
+  },
+  {
+   "age": "2 bulan",
+   "birth": "2031-06-20",
+   "temp": 37.5,
+   "level": "none"
+  },
+  {
+   "age": "2 bulan",
+   "birth": "2031-06-20",
+   "temp": 37.9,
+   "level": "none"
+  },
+  {
+   "age": "2 bulan",
+   "birth": "2031-06-20",
+   "temp": 38.0,
+   "level": "igd"
+  },
+  {
+   "age": "2 bulan",
+   "birth": "2031-06-20",
+   "temp": 38.9,
+   "level": "igd"
+  },
+  {
+   "age": "2 bulan",
+   "birth": "2031-06-20",
+   "temp": 39.0,
+   "level": "igd"
+  },
+  {
+   "age": "3 bulan kurang 1 hari",
+   "birth": "2031-05-21",
+   "temp": 35.9,
+   "level": "igd"
+  },
+  {
+   "age": "3 bulan kurang 1 hari",
+   "birth": "2031-05-21",
+   "temp": 36.0,
+   "level": "none"
+  },
+  {
+   "age": "3 bulan kurang 1 hari",
+   "birth": "2031-05-21",
+   "temp": 36.4,
+   "level": "none"
+  },
+  {
+   "age": "3 bulan kurang 1 hari",
+   "birth": "2031-05-21",
+   "temp": 36.5,
+   "level": "none"
+  },
+  {
+   "age": "3 bulan kurang 1 hari",
+   "birth": "2031-05-21",
+   "temp": 37.4,
+   "level": "none"
+  },
+  {
+   "age": "3 bulan kurang 1 hari",
+   "birth": "2031-05-21",
+   "temp": 37.5,
+   "level": "none"
+  },
+  {
+   "age": "3 bulan kurang 1 hari",
+   "birth": "2031-05-21",
+   "temp": 37.9,
+   "level": "none"
+  },
+  {
+   "age": "3 bulan kurang 1 hari",
+   "birth": "2031-05-21",
+   "temp": 38.0,
+   "level": "igd"
+  },
+  {
+   "age": "3 bulan kurang 1 hari",
+   "birth": "2031-05-21",
+   "temp": 38.9,
+   "level": "igd"
+  },
+  {
+   "age": "3 bulan kurang 1 hari",
+   "birth": "2031-05-21",
+   "temp": 39.0,
+   "level": "igd"
+  },
+  {
+   "age": "3 bulan",
+   "birth": "2031-05-20",
+   "temp": 35.9,
+   "level": "igd"
+  },
+  {
+   "age": "3 bulan",
+   "birth": "2031-05-20",
+   "temp": 36.0,
+   "level": "none"
+  },
+  {
+   "age": "3 bulan",
+   "birth": "2031-05-20",
+   "temp": 36.4,
+   "level": "none"
+  },
+  {
+   "age": "3 bulan",
+   "birth": "2031-05-20",
+   "temp": 36.5,
+   "level": "none"
+  },
+  {
+   "age": "3 bulan",
+   "birth": "2031-05-20",
+   "temp": 37.4,
+   "level": "none"
+  },
+  {
+   "age": "3 bulan",
+   "birth": "2031-05-20",
+   "temp": 37.5,
+   "level": "none"
+  },
+  {
+   "age": "3 bulan",
+   "birth": "2031-05-20",
+   "temp": 37.9,
+   "level": "none"
+  },
+  {
+   "age": "3 bulan",
+   "birth": "2031-05-20",
+   "temp": 38.0,
+   "level": "watch"
+  },
+  {
+   "age": "3 bulan",
+   "birth": "2031-05-20",
+   "temp": 38.9,
+   "level": "watch"
+  },
+  {
+   "age": "3 bulan",
+   "birth": "2031-05-20",
+   "temp": 39.0,
+   "level": "igd"
+  },
+  {
+   "age": "6 bulan 30 hari",
+   "birth": "2031-01-21",
+   "temp": 35.9,
+   "level": "igd"
+  },
+  {
+   "age": "6 bulan 30 hari",
+   "birth": "2031-01-21",
+   "temp": 36.0,
+   "level": "none"
+  },
+  {
+   "age": "6 bulan 30 hari",
+   "birth": "2031-01-21",
+   "temp": 36.4,
+   "level": "none"
+  },
+  {
+   "age": "6 bulan 30 hari",
+   "birth": "2031-01-21",
+   "temp": 36.5,
+   "level": "none"
+  },
+  {
+   "age": "6 bulan 30 hari",
+   "birth": "2031-01-21",
+   "temp": 37.4,
+   "level": "none"
+  },
+  {
+   "age": "6 bulan 30 hari",
+   "birth": "2031-01-21",
+   "temp": 37.5,
+   "level": "none"
+  },
+  {
+   "age": "6 bulan 30 hari",
+   "birth": "2031-01-21",
+   "temp": 37.9,
+   "level": "none"
+  },
+  {
+   "age": "6 bulan 30 hari",
+   "birth": "2031-01-21",
+   "temp": 38.0,
+   "level": "watch"
+  },
+  {
+   "age": "6 bulan 30 hari",
+   "birth": "2031-01-21",
+   "temp": 38.9,
+   "level": "watch"
+  },
+  {
+   "age": "6 bulan 30 hari",
+   "birth": "2031-01-21",
+   "temp": 39.0,
+   "level": "igd"
+  },
+  {
+   "age": "7 bulan",
+   "birth": "2031-01-20",
+   "temp": 35.9,
+   "level": "igd"
+  },
+  {
+   "age": "7 bulan",
+   "birth": "2031-01-20",
+   "temp": 36.0,
+   "level": "none"
+  },
+  {
+   "age": "7 bulan",
+   "birth": "2031-01-20",
+   "temp": 36.4,
+   "level": "none"
+  },
+  {
+   "age": "7 bulan",
+   "birth": "2031-01-20",
+   "temp": 36.5,
+   "level": "none"
+  },
+  {
+   "age": "7 bulan",
+   "birth": "2031-01-20",
+   "temp": 37.4,
+   "level": "none"
+  },
+  {
+   "age": "7 bulan",
+   "birth": "2031-01-20",
+   "temp": 37.5,
+   "level": "none"
+  },
+  {
+   "age": "7 bulan",
+   "birth": "2031-01-20",
+   "temp": 37.9,
+   "level": "none"
+  },
+  {
+   "age": "7 bulan",
+   "birth": "2031-01-20",
+   "temp": 38.0,
+   "level": "watch"
+  },
+  {
+   "age": "7 bulan",
+   "birth": "2031-01-20",
+   "temp": 38.9,
+   "level": "watch"
+  },
+  {
+   "age": "7 bulan",
+   "birth": "2031-01-20",
+   "temp": 39.0,
+   "level": "watch"
+  },
+  {
+   "age": "belum lahir",
+   "birth": "2031-08-27",
+   "temp": 35.9,
+   "level": "igd"
+  },
+  {
+   "age": "belum lahir",
+   "birth": "2031-08-27",
+   "temp": 36.0,
+   "level": "soon"
+  },
+  {
+   "age": "belum lahir",
+   "birth": "2031-08-27",
+   "temp": 36.4,
+   "level": "soon"
+  },
+  {
+   "age": "belum lahir",
+   "birth": "2031-08-27",
+   "temp": 36.5,
+   "level": "none"
+  },
+  {
+   "age": "belum lahir",
+   "birth": "2031-08-27",
+   "temp": 37.4,
+   "level": "none"
+  },
+  {
+   "age": "belum lahir",
+   "birth": "2031-08-27",
+   "temp": 37.5,
+   "level": "soon"
+  },
+  {
+   "age": "belum lahir",
+   "birth": "2031-08-27",
+   "temp": 37.9,
+   "level": "soon"
+  },
+  {
+   "age": "belum lahir",
+   "birth": "2031-08-27",
+   "temp": 38.0,
+   "level": "igd"
+  },
+  {
+   "age": "belum lahir",
+   "birth": "2031-08-27",
+   "temp": 38.9,
+   "level": "igd"
+  },
+  {
+   "age": "belum lahir",
+   "birth": "2031-08-27",
+   "temp": 39.0,
+   "level": "igd"
+  }
+ ]
+}
