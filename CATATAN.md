@@ -23,6 +23,7 @@
 
 - **Versi 2 (branch `v2`):** penyiapan keluarga, pengasuh, PIN, obat, ukuran, kontrol, dan koreksi semua catatan dari aplikasi. Lembar isian ada di `public/js/forms.js`: satu tampilan dan satu pemeriksa isian per lembar.
 
+- Tombol asisten (`nav()` di `public/js/views.js`) tetap di pojok kanan atas empat layar utama. Dipilih di atas, bukan di atas menu bawah, supaya tidak menutupi tombol Simpan dan Urungkan. Kembali dari obrolan menuju layar asal.
 - Timer besar, stok, vaksin, grafik WHO, ringkasan dokter, dan sakelar otomatis ada di `public/js/care.js`.
 
 ## Terukur (29 Des 2026, data buatan)

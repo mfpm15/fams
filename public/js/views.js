@@ -11,13 +11,17 @@ import { agoText, blank, esc, eventRow, helpBox, loading, ribbon, segments, sour
 
 const TABS = [["home", "Beranda"], ["log", "Log"], ["plus", "Catat"], ["health", "Kesehatan"], ["more", "Lainnya"]];
 
+let cameFrom = "home"; // layar utama terakhir, supaya Kembali dari obrolan tidak melempar ke Lainnya
+
 export function nav(page) {
-  const main = { ask: "more", photos: "more", summary: "more", recap: "more", danger: "more", family: "more", auto: "more", medlog: "health", stock: "home" }[page] || page;
+  const top = page !== "plus" && TABS.some(([k]) => k === page);
+  if (top) cameFrom = page;
+  const main = { ask: cameFrom, photos: "more", summary: "more", recap: "more", danger: "more", family: "more", auto: "more", medlog: "health", stock: "home" }[page] || page;
   return TABS.map(([k, label]) =>
     k === "plus"
       ? `<button class="nav-plus" data-act="quick" aria-label="Catat sesuatu">${icon("plus")}</button>`
       : `<a href="#/${k}" ${k === main ? 'aria-current="page"' : ""}>${icon(k)}<span>${label}</span></a>`,
-  ).join("");
+  ).join("") + (top ? `<a class="round nav-ask" href="#/ask" aria-label="Buka asisten">${icon("chat")}</a>` : "");
 }
 
 const connection = () =>
@@ -355,7 +359,7 @@ export function recap() {
 export function ask() {
   const presets = [["today", "Ringkasan hari ini"], ["pattern", "Pola 7 hari"], ["doctor", "Pertanyaan untuk dokter"]];
   const busy = S.chat.some((m) => m.status === "running");
-  return `<main class="ask">${back("Asisten")}${connection()}
+  return `<main class="ask">${back("Asisten", cameFrom)}${connection()}
     <div class="chips">${presets.map(([k, t]) => `<button class="chip" data-act="ask-preset" data-value="${k}" ${busy ? "disabled" : ""}>${t}</button>`).join("")}</div>
     <div class="talk" aria-live="polite">${S.chat.length ? thread() : `<div class="say">Ceritakan yang baru terjadi, misalnya "asip 60 ml jam 9, ganti popok pipis". Menyusui, botol, pompa, popok, dan tidur langsung tersimpan dan bisa diurungkan. Obat, suhu, dan ukuran selalu menunggu Anda menekan Simpan.</div>`}</div>
     ${S.chat.some((m) => m.status === "done") && !busy ? '<button class="link center" data-act="chat-clear">Hapus obrolan ini</button>' : ""}
