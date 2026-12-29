@@ -77,7 +77,7 @@ export function vaccines() {
     const items = v.doses.filter((d) => d.state === state);
     return items.length ? `<section class="card list"><h2>${name}</h2>${items.map(row).join("")}</section>` : "";
   };
-  return `<p class="notice quiet">${icon("calendar")}<span>${esc(v.top)}</span></p>${list("Sudah waktunya ditanyakan", "ask")}${list("Berikutnya", "later")}${list("Sudah diberikan", "given")}
+  return `<p class="notice quiet">${icon("calendar")}<span>${esc(v.top)}</span></p>${v.ask_name ? `<p class="notice">${icon("alert")}<span>${esc(v.ask_name)}</span></p>` : ""}${list("Sudah waktunya ditanyakan", "ask")}${list("Berikutnya", "later")}${list("Sudah diberikan", "given")}
     <section class="card"><p>${esc(v.fever)}</p></section>
     <p class="hint">${esc(v.source)} <a class="link" href="${esc(v.source_url)}" target="_blank" rel="noopener noreferrer">Buka aturannya</a> <a class="link" href="${esc(v.idai_url)}" target="_blank" rel="noopener noreferrer">${esc(v.idai)}</a></p>`;
 }
