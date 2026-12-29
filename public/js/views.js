@@ -265,7 +265,7 @@ const tileFor = (m) => `<button class="photo-tile" data-act="memory" data-id="${
 
 export function photos() {
   const a = S.album;
-  const search = `<form class="searchbar" data-form="search" role="search"><input name="q" type="search" value="${esc(S.albumQuery)}" placeholder="Cari: pertama senyum" aria-label="Cari di album"><button class="btn">Cari</button></form>`;
+  const search = `<form class="searchbar" data-form="search" role="search"><input name="q" type="search" value="${esc(S.albumQuery)}" placeholder="Cari foto" aria-label="Cari di album"><button class="btn">Cari</button></form>`;
   if (!a) return `<main>${back("Album")}${connection()}${search}${uploadRows()}${needSignal()}</main>`;
   const add = a.configured
     ? `<div class="btns"><label class="btn main pickbtn">${icon("plus")}Tambah foto atau video<input type="file" accept="image/*,video/*" multiple data-pick="album"></label><a class="btn" href="#/recap">${icon("note")}Rekap bulan</a></div>`

@@ -49,20 +49,27 @@ const forceRender = () => {
 };
 
 let toastTimer;
+/** Selama pesan tampil, halaman mendapat ruang tambahan di bawah supaya semua isi tetap bisa digulir ke atasnya. */
+function hideToast() {
+  clearTimeout(toastTimer);
+  $("toast").hidden = true;
+  document.body.classList.remove("has-toast");
+}
 function toast(text, undo) {
   const t = $("toast");
   t.replaceChildren(Object.assign(document.createElement("span"), { textContent: text }));
   if (undo) {
     const b = Object.assign(document.createElement("button"), { textContent: undo.label || "Urungkan" });
     b.addEventListener("click", () => {
-      t.hidden = true;
+      hideToast();
       undo.run();
     });
     t.append(b);
   }
   t.hidden = false;
+  document.body.classList.add("has-toast");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (t.hidden = true), undo ? 7000 : 3500);
+  toastTimer = setTimeout(hideToast, undo ? 6000 : 3000);
 }
 
 // --- Data ---
@@ -722,6 +729,7 @@ document.addEventListener("touchend", (ev) => {
   if (Math.abs(dx) > 70 && Math.abs(dy) < 45) goDay(dx > 0 ? -1 : 1);
 }, { passive: true });
 
+$("toast").addEventListener("click", hideToast); // ketuk untuk menutup lebih cepat
 window.addEventListener("hashchange", () => {
   sheet.close();
   repaint();
