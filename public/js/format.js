@@ -35,6 +35,14 @@ export function duration(minutes) {
   return m % 60 ? `${h}j ${m % 60}m` : `${h}j`;
 }
 
+/** Umur wadah ASI. Jam tetap disebut setelah berhari-hari, supaya tidak terbaca lebih muda dari sebenarnya. */
+export function span(ts, now) {
+  const m = Math.max(0, Math.floor((now - ts) / 60));
+  if (m < 60) return `${m} menit`;
+  const [d, h] = [Math.floor(m / 1440), Math.floor((m % 1440) / 60)];
+  return [d && `${d} hari`, h && `${h} jam`].filter(Boolean).join(" ");
+}
+
 export function ago(ts, now) {
   const m = Math.floor((now - ts) / 60);
   if (m < 1) return "baru saja";

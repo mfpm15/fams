@@ -14,6 +14,12 @@ test("jarak waktu ringkas", () => {
   assert.equal(f.ago(now - 3 * 86400, now), "3 hari lalu");
 });
 
+test("umur wadah ASI menyebut jamnya juga setelah berhari-hari", () => {
+  const now = 10_000_000;
+  const of = (h) => f.span(now - h * 3600, now);
+  assert.deepEqual([0.5, 1, 20.9, 24, 47, 95.9].map(of), ["30 menit", "1 jam", "20 jam", "1 hari", "1 hari 23 jam", "3 hari 23 jam"]);
+});
+
 test("jam memakai zona keluarga, bukan zona HP", () => {
   assert.equal(f.clock(wib("2026-12-29T00:05:00"), TZ), "00:05");
   assert.equal(f.clock(wib("2026-12-29T23:59:00"), TZ), "23:59");

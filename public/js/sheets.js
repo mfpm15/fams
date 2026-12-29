@@ -140,7 +140,7 @@ const SHEETS = {
 
   bottle() {
     const s = S.home?.stock;
-    const stock = F.milk === "ASIP" && s?.ml ? `<label class="check"><input type="checkbox" name="from_stock" ${F.from_stock ? "checked" : ""}><span>Ambil dari stok (${num(s.ml)} ml), yang tertua dulu</span></label>` : "";
+    const stock = F.milk === "ASIP" && s?.ml ? `<label class="check"><input type="checkbox" name="from_stock" ${F.from_stock ? "checked" : ""}><span>Ambil dari stok (${num(s.ml)} ml), pilih wadahnya setelah ini</span></label>` : "";
     return `${title("Botol", "bottle")}${chips("milk", [["ASIP", "ASIP"], ["Formula", "Formula"], ["Campuran", "Campuran"]])}
       <h3>Yang benar-benar diminum</h3>${stepper("ml", "ml", 5, 20)}${stock}${when()}<div class="end-bar">${saveBtn(`Simpan ${num(F.ml)} ml`)}</div>`;
   },
@@ -188,7 +188,7 @@ const SHEETS = {
     return `${title(esc(d.title), d.key)}<p class="big">${esc(d.detail) || at}</p><p>${d.detail ? `${at} · ` : ""}dicatat ${esc(e.by)}</p>
       ${e.notes && d.key !== "med" && d.key !== "photo" ? `<p>${esc(e.notes)}</p>` : ""}
       ${e.photo_url?.startsWith("https://") ? `<a class="btn wide" href="${esc(e.photo_url)}" target="_blank" rel="noopener noreferrer">Buka foto</a>` : ""}
-      ${problem()}<div class="btns">${d.key === "photo" ? `<button class="btn main" data-act="event-photo">${icon("edit")}Ubah di Album</button>` : `<button class="btn main" data-act="event-edit">${icon("edit")}Ubah</button>`}${e.can_delete ? `<button class="btn danger" data-act="event-delete">${icon("trash")}Hapus</button>` : ""}</div>`;
+      ${problem()}<div class="btns">${d.key === "photo" ? `<button class="btn main" data-act="event-photo">${icon("edit")}Ubah di Album</button>` : `<button class="btn main" data-act="event-edit">${icon("edit")}Ubah</button>`}${e.subtype === "ASIP" && e.ml && S.home?.stock ? `<button class="btn" data-act="stock-use" data-id="${e.id}">${icon("bottle")}Dari stok</button>` : ""}${e.can_delete ? `<button class="btn danger" data-act="event-delete">${icon("trash")}Hapus</button>` : ""}</div>`;
   },
 
   taken() {
@@ -326,7 +326,7 @@ export function buildEntry() {
   if (F.name === "breast") return { kind: "breast", at: at - F.minutes * 60, data: { minutes: F.minutes, side: F.side } };
   if (F.name === "bottle") {
     writeJson("fams.bottle", { ml: F.ml, milk: F.milk });
-    return { kind: "bottle", at, data: { milk: F.milk, ml: F.ml, ...(F.milk === "ASIP" && F.from_stock && S.home?.stock?.ml ? { from_stock: true } : {}) } };
+    return { kind: "bottle", at, data: { milk: F.milk, ml: F.ml }, stock: F.from_stock };
   }
   if (F.name === "pump") {
     writeJson("fams.pump", F.ml);

@@ -1,7 +1,7 @@
 // Titik masuk: alur masuk, pengambilan data, dan semua ketukan.
 import { call, download, newId, post, setCsrf } from "./api.js";
 import { typeOf } from "./uploads.js";
-import { bigTimer, keepAwake } from "./care.js";
+import { bigTimer, keepAwake, picks } from "./care.js";
 import * as chat from "./chat.js";
 import { clock, describe, shiftDay, toLocalInput, weightHint } from "./format.js";
 import * as fill from "./forms.js";
@@ -255,7 +255,7 @@ onDelivered((item, reply) => {
 
 const todayHere = () => new Date(now() * 1000).toLocaleDateString("en-CA", { timeZone: S.tz });
 
-async function record(kind, at, data) {
+async function record(kind, at, data, stock = false) {
   if (sheet.isOpen()) sheet.set({ busy: true, error: "" }); // tebakan di Beranda mencatat tanpa lembar
   const done = await queue.submit(kind, data, { occurredAt: at, actor: S.me });
   if (done.state === "refused") {
@@ -276,8 +276,24 @@ async function record(kind, at, data) {
     return;
   }
   const d = describe(localEvent({ kind, data, occurred_at: at, actor_name: "" })); // istilahnya sama dengan tombolnya
-  toast(`Tercatat: ${[d.title, d.detail].filter(Boolean).join(", ")}`, { run: () => changeEvent(done.reply.event_id, done.reply.rev, "delete", {}, "Catatan dibatalkan") });
+  const said = () => toast(`Tercatat: ${[d.title, d.detail].filter(Boolean).join(", ")}`, { run: () => changeEvent(done.reply.event_id, done.reply.rev, "delete", {}, "Catatan dibatalkan") });
+  said();
   refreshAgain();
+  if (stock && kind === "bottle" && data.milk === "ASIP" && S.home?.stock?.ml) askStock(done.reply.event_id, said);
+}
+
+/** Botol sudah tersimpan; stoknya baru berkurang setelah pengguna memilih dan memastikan wadahnya. */
+async function askStock(id, after) {
+  try {
+    const s = await get(`/api/stock?event=${id}`);
+    if (sheet.isOpen()) return;
+    if (!s.need || !s.items.length) return after ? undefined : toast(s.need ? "Stok kosong." : "Catatan botolnya sudah dihapus.");
+    sheet.open("stockuse", { event: id, items: s.items, note: s.note, need: s.need, picked: s.items.filter((i) => i.taken).map((i) => i.id), after });
+    return undefined;
+  } catch (e) {
+    toast(e.network ? "Botol tersimpan. Stok belum berkurang, butuh sinyal." : trouble(e, { quiet: true }));
+    return undefined;
+  }
 }
 
 /** Perintah yang butuh server saat itu juga (timer, obat, koreksi). */
@@ -373,7 +389,7 @@ const actions = {
   },
   next: (el) => {
     const n = S.home.next[Number(el.dataset.id)];
-    if (n.do === "log") return record(n.kind, now(), { ...n.data, ...(n.kind === "bottle" && n.data.milk === "ASIP" && S.home.stock?.ml && S.home.auto.stock ? { from_stock: true } : {}) });
+    if (n.do === "log") return record(n.kind, now(), n.data, S.home.auto.stock);
     el.disabled = true;
     return command("/api/timer", { kind: n.kind, op: n.op, side: n.side }, "Timer dimulai").then((out) => out && undoStart(n.kind));
   },
@@ -384,7 +400,7 @@ const actions = {
     } catch (e) {
       return sheet.showError(e);
     }
-    return record(entry.kind, entry.at, entry.data);
+    return record(entry.kind, entry.at, entry.data, entry.stock);
   },
   diaper: (el) => {
     const at = sheet.chosenTime();
@@ -448,6 +464,7 @@ const actions = {
     if (["baby", "contacts", "caregiver"].includes(name)) await rereadSession();
     // Koreksi yang mengenai tanda bahaya memunculkan peringatan yang sama seperti saat mencatat
     if (out.alert) sheet.open("alert", { text: out.alert });
+    else if (out.ask_stock) askStock(out.event_id);
     return undefined;
   },
   "open-baby": () => withFamily((f) => sheet.open("baby", fill.babyStart(f.baby))),
@@ -713,6 +730,27 @@ const actions = {
   "late-finish": (el) => sheet.open("latefinish", { timer: S.home.timers.find((t) => t.kind === el.dataset.kind), late_end: toLocalInput(now(), S.tz) }),
   "recap-open": (el) => (S.recap = { month: el.dataset.month }),
   "open-stock": () => sheet.open("stockform", { s_ml: "", s_at: toLocalInput(now(), S.tz), s_place: "" }),
+  "stock-use": (el) => {
+    if (sheet.isOpen()) sheet.close();
+    return askStock(Number(el.dataset.id));
+  },
+  "stock-pick": (el) => {
+    const id = Number(el.dataset.id);
+    const { picked, need } = sheet.F;
+    // Wadah kedua hanya menambah bila yang pertama kurang; selain itu menggantikan, supaya yang tersorot selalu yang diambil
+    const enough = picks().reduce((n, p) => n + p.ml, 0) >= need - 0.05;
+    sheet.set({ picked: picked.includes(id) ? picked.filter((x) => x !== id) : enough ? [id] : [...picked, id], error: "" });
+  },
+  "stock-use-go": async () => {
+    const { event: id } = sheet.F;
+    const out = await command("/api/stock/use", { event_id: id, picks: picks().map(({ i, ml }) => ({ id: i.id, rev: i.rev, ml })) });
+    if (out) toast(out.message, out.used ? { run: () => change("/api/stock/use", { event_id: id, picks: [] }) } : undefined);
+  },
+  "stock-use-no": () => {
+    const { after } = sheet.F;
+    sheet.close();
+    after?.();
+  },
   "stock-item": (el) => sheet.open("stockitem", { item: S.stock.items.find((i) => i.id === Number(el.dataset.id)) }),
   "stock-move": (el) => change(`/api/stock/${sheet.F.item.id}/move`, { rev: sheet.F.item.rev, place: el.dataset.value }),
   "stock-discard": async () => {
@@ -795,7 +833,12 @@ async function talk(text, opts = {}) {
     requestAnimationFrame(() => document.querySelector(`[data-turn="${m.id}"]`)?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
     return undefined;
   }
-  if (m.done) return saidDone(m);
+  if (m.done) {
+    saidDone(m);
+    // Satu botol saja yang langsung ditanyakan; sisanya lewat tombol di obrolan
+    if (m.done.ask_stock?.length && !m.alert) await askStock(m.done.ask_stock[0], () => saidDone(m));
+    return undefined;
+  }
   // Lembar lain yang sedang dipakai tidak ditimpa
   if (!sheet.isOpen() && m.text) return sheet.open("reply", { id: m.id });
   return undefined;

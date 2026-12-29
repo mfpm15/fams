@@ -260,7 +260,7 @@ export function more(theme) {
   return `<main><header class="page"><h1>Lainnya</h1></header>${connection()}
     <section class="card list">${act("who", "user", S.me ? esc(S.me.name) : "Pilih nama", "Pencatat di HP ini")}${link("#/family", "health", "Keluarga", "Profil bayi, kontak darurat, pengasuh")}</section>
     <section class="card list">${link("#/danger", "alert", "Tanda bahaya", "Kapan harus ke IGD, bisa dibuka tanpa sinyal")}</section>
-    <section class="card list">${link("#/ask", "chat", "Asisten", "Tanya, catat lewat cerita, baca foto")}${link("#/photos", "photo", "Album", "Foto dan video asli di Google Drive")}${link("#/stock", "pump", "Stok ASI perah", "Wadah tertua dipakai dulu")}
+    <section class="card list">${link("#/ask", "chat", "Asisten", "Tanya, catat lewat cerita, baca foto")}${link("#/photos", "photo", "Album", "Foto dan video asli di Google Drive")}${link("#/stock", "pump", "Stok ASI perah", "Isi, umur, dan tempat tiap wadah")}
       ${link("#/summary", "note", "Ringkasan untuk dokter", "7 hari terakhir, bisa dibagikan sebagai PDF")}${act("export", "file", "Unduh data", "30 hari terakhir, format CSV")}</section>
     <section class="card list">${link("#/auto", "bolt", "Otomatis", "Tebakan, ringkasan pagi, dan pengingat di aplikasi")}</section>
     <section class="card"><h2>Tampilan</h2><div class="chips">${THEMES.map(([k, label]) => `<button class="chip" aria-pressed="${k === theme}" data-act="theme" data-value="${k}">${label}</button>`).join("")}</div></section>

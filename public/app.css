@@ -277,6 +277,13 @@ ul.plain { padding-left: 1.125rem; display: grid; gap: .375rem; overflow-wrap: a
 .hint.in { padding: 0; }
 .report-name { font-size: 1.375rem; margin-bottom: 0 !important; }
 .sum p + p { color: var(--muted); }
+.box { align-items: start; padding-block: .75rem; row-gap: .375rem; }
+.box .tag { grid-column: 2 / -1; justify-self: start; white-space: normal; }
+.boxes { display: grid; gap: .5rem; margin: .75rem 0; }
+.boxes .box { border: 2px solid var(--line); border-radius: 16px; padding: .75rem; }
+.boxes .box[aria-pressed="true"] { border-color: var(--c); background: var(--s); }
+.boxes .box[aria-pressed="true"] small { color: var(--t); }
+.boxes .box[aria-pressed="true"] .tag { background: var(--card); }
 .tag { font-style: normal; font-size: .75rem; font-weight: 800; background: var(--s); color: var(--t); border-radius: 8px; padding: .125rem .4375rem; white-space: nowrap; }
 
 /* Navigasi */

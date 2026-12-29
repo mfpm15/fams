@@ -111,6 +111,7 @@ export function answer(m) {
   else if (m.status === "running") parts.push(`<div class="say wait"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>Asisten sedang membaca. Boleh ditinggal.</div>`);
   if (m.done) {
     parts.push(`<div class="say saved ${m.undone ? "off" : ""}"><small>${m.undone ? "Diurungkan" : "Tersimpan"}</small>${savedLines(m.done).map((l) => `<b>${esc(l)}</b>`).join("")}${m.done.notes.map((n) => `<span>${esc(n)}</span>`).join("")}
+      ${m.done.ask_stock?.length && !m.undone ? `<span>Bila isinya dari stok, pilih wadahnya.</span>${m.done.ask_stock.map((id) => `<div class="btns"><button class="btn" data-act="stock-use" data-id="${id}">${icon("bottle")}Ambil dari stok</button></div>`).join("")}` : ""}
       ${m.can_undo ? `<div class="btns"><button class="btn" data-act="chat-undo" data-id="${m.id}">${icon("swap")}Urungkan</button></div>` : ""}</div>`);
   }
   if (m.text) {

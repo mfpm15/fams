@@ -1,9 +1,9 @@
 // Layar timer, stok ASI, vaksin, grafik WHO, ringkasan dokter, dan sakelar otomatis.
-import { clock, dateShort, num, SIDES, stopwatch, toLocalInput, whenLabel } from "./format.js";
+import { clock, dateShort, num, SIDES, span, stopwatch, toLocalInput, whenLabel } from "./format.js";
 import { icon } from "./icons.js";
-import { chips, F, field, register, saveBtn, title } from "./sheets.js";
+import { chips, F, field, problem, register, saveBtn, title } from "./sheets.js";
 import { now, readJson, repaint, S } from "./state.js";
-import { agoText, blank, esc, sources, timerName } from "./ui.js";
+import { blank, esc, sources, timerName } from "./ui.js";
 
 const today = () => toLocalInput(now(), S.tz).slice(0, 10);
 
@@ -51,18 +51,35 @@ export async function keepAwake(on) {
 // --- Stok ASI perah ---
 
 const PLACE = { ruang: "Suhu ruang", kulkas: "Kulkas", freezer: "Freezer" };
+const NO_LIMITS = "Aplikasi belum menampilkan batas simpan. Tulis tanggal di wadahnya, dan ikuti petunjuk bidan.";
+const pumped = (i) => whenLabel(i.at, S.tz, S.home?.today || today());
+
+/** Satu wadah. Yang tertua hanya ditandai supaya dicek, tidak pernah dianjurkan. */
+const box = (i, oldest, act, attrs = "") => `<button class="row t-pump box" data-act="${act}" data-id="${i.id}" data-key="wadah-${i.id}" ${attrs}><span class="dot">${icon("bottle")}</span>
+  <span class="row-main"><b>${num(i.left)} ml${i.left < i.ml ? ` dari ${num(i.ml)}` : ""}</b><small>Diperah ${pumped(i)}</small>${i.thawed ? "<small>Pernah beku</small>" : ""}</span>
+  <span class="row-side"><b>Umur ${span(i.at, now())}</b><small>${PLACE[i.place]}</small>${i.use_by ? `<small>sebelum ${whenLabel(i.use_by, S.tz, S.home?.today || today())}</small>` : ""}</span>${oldest ? '<em class="tag">paling lama, cek tanggalnya</em>' : ""}</button>`;
+
+/** Berapa ml dari tiap wadah, menurut urutan pengguna mengetuknya. */
+export function picks() {
+  let need = F.need;
+  return F.picked.flatMap((id) => {
+    const i = F.items.find((x) => x.id === id);
+    const ml = Math.round(Math.min(need, i.left) * 10) / 10;
+    need = Math.round((need - ml) * 10) / 10;
+    return ml > 0 ? [{ i, ml }] : [];
+  });
+}
 
 export function stockPage(head) {
   const s = S.stock;
   const add = `<button class="btn main wide" data-act="open-stock">${icon("plus")}Tambah wadah</button>`;
   if (!s) return `<main>${head}<div class="ghost"></div></main>`;
-  if (!s.items.length) return `<main>${head}<section class="card">${blank("pump", "Stok kosong", "Saat mencatat pompa, pilih tempat menyimpannya. Atau tambahkan wadah yang sudah ada.", add)}</section></main>`;
+  const small = s.small_baby ? `<p class="notice">${icon("alert")}<span>${esc(s.small_baby)}</span></p>` : "";
+  if (!s.items.length) return `<main>${head}${small}<section class="card">${blank("pump", "Stok kosong", "Saat mencatat pompa, pilih tempat menyimpannya. Atau tambahkan wadah yang sudah ada.", add)}</section></main>`;
   const total = s.items.reduce((n, i) => n + i.left, 0);
-  const row = (i, first) => `<button class="row t-pump" data-act="stock-item" data-id="${i.id}"><span class="dot">${icon("bottle")}</span><span class="row-main"><b>${num(i.left)} ml${i.left < i.ml ? ` dari ${num(i.ml)}` : ""}${first ? ' <em class="tag">pakai dulu</em>' : ""}</b>
-    <small>Diperah ${whenLabel(i.at, S.tz, S.home?.today || today())}${i.thawed ? ", pernah beku" : ""}</small></span><span class="row-side"><b>${PLACE[i.place]}</b><small>${i.use_by ? `sebelum ${whenLabel(i.use_by, S.tz, S.home?.today || today())}` : agoText(i.at)}</small></span></button>`;
-  return `<main>${head}<section class="card sum t-pump"><p class="big">${num(total)} ml</p><p>${s.items.length} wadah, yang tertua dipakai dulu.</p></section>
-    <section class="card list">${s.items.map((i, n) => row(i, n === 0)).join("")}</section>${add}
-    ${s.note ? `<p class="hint">${esc(s.note)}</p>${sources(s.sources)}` : '<p class="hint">Aplikasi belum menampilkan batas simpan. Tulis tanggal di wadahnya, dan ikuti petunjuk bidan.</p>'}</main>`;
+  return `<main>${head}<section class="card sum t-pump"><p class="big">${num(total)} ml</p><p>${s.items.length} wadah, diurutkan dari yang paling lama diperah.</p></section>${small}
+    <section class="card list">${s.items.map((i, n) => box(i, n === 0, "stock-item")).join("")}</section>${add}
+    ${s.note ? `<p class="hint">${esc(s.note)}</p>${sources(s.sources)}` : `<p class="hint">${NO_LIMITS}</p>`}</main>`;
 }
 
 // --- Vaksin ---
@@ -145,7 +162,7 @@ const AUTO = [
   ["visit", "Persiapan kontrol", "Ringkasan dokter muncul sehari sebelum jadwal"],
   ["vaccines", "Imunisasi", "Pengingat menanyakan vaksin yang belum tercatat"],
   ["recap", "Rekap bulanan", "Rancangan rekap di awal bulan, disimpan setelah Anda baca"],
-  ["stock", "Stok ASI", "Botol ASIP yang ditulis di Asisten mengambil dari wadah tertua"],
+  ["stock", "Stok ASI", "Setelah botol ASIP tercatat, aplikasi menanyakan wadahnya. Stok baru berkurang setelah Anda memastikan"],
   ["photo_titles", "Judul foto momen dari AI", "Salinan kecil foto momen dikirim ke AI Claude setelah masuk Album. Foto popok dan kulit tidak pernah"],
 ];
 
@@ -179,9 +196,19 @@ register({
   stockitem: () => {
     const i = F.item;
     const to = Object.entries(PLACE).filter(([k]) => k !== i.place && !(k === "freezer" && (i.thawed || i.place === "freezer")) && !(k === "ruang" && i.place === "ruang"));
-    return `${title(`${num(i.left)} ml`, "pump")}<p>Diperah ${whenLabel(i.at, S.tz, S.home?.today || today())} oleh ${esc(i.by)}. Sekarang di ${PLACE[i.place].toLowerCase()}.</p>
+    return `${title(`${num(i.left)} ml`, "pump")}<p>Diperah ${pumped(i)} oleh ${esc(i.by)}, umur ${span(i.at, now())}. Sekarang di ${PLACE[i.place].toLowerCase()}${i.thawed ? ", pernah beku" : ""}.</p>
       <h3>Pindahkan ke</h3><div class="btns">${to.map(([k, l]) => `<button class="btn" data-act="stock-move" data-value="${k}">${l}</button>`).join("")}</div>
       ${F.error ? `<p class="error" role="alert">${esc(F.error)}</p>` : ""}<button class="btn danger wide" data-act="stock-discard">${icon("trash")}Keluarkan dari stok</button><p class="hint">Untuk ASI yang dibuang atau diberikan ke tempat lain. Yang diminum bayi dicatat lewat Botol.</p>`;
+  },
+  stockuse: () => {
+    const chosen = picks();
+    const total = chosen.reduce((n, p) => n + p.ml, 0);
+    const back = !total && F.items.some((i) => i.taken);
+    return `${title("Ambil dari stok", "bottle")}<p>Botol ${num(F.need)} ml sudah tersimpan. Wadah mana yang dipakai? Cek tanggal dan umurnya dulu.</p>
+      <div class="boxes">${F.items.map((i, n) => box(i, n === 0, "stock-pick", `aria-pressed="${F.picked.includes(i.id)}"`)).join("")}</div>
+      ${F.note ? "" : `<p class="hint">${NO_LIMITS}</p>`}
+      <div class="end-bar">${chosen.map(({ i, ml }) => `<p><b>${num(ml)} ml</b> dari wadah yang diperah ${pumped(i)}, umur ${span(i.at, now())}, di ${PLACE[i.place].toLowerCase()}.</p>`).join("")}
+      ${total || back ? saveBtn(total ? `Ya, ambil ${num(total)} ml` : "Kembalikan ke stok", "stock-use-go") : problem()}<button class="btn wide" data-act="stock-use-no">${F.items.some((i) => i.taken) ? "Tutup" : "Tidak dari stok"}</button></div>`;
   },
   vaccine: () => {
     const d = F.dose;
