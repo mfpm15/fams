@@ -148,7 +148,7 @@ async function refreshAgain() {
 function acceptSession(s) {
   setCsrf(s.csrf);
   syncClock(s.server_now);
-  Object.assign(S, { online: true, me: s.me, caregivers: s.caregivers, tz: s.timezone, error: "" });
+  Object.assign(S, { online: true, bodyNote: s.body_photo_note || "", me: s.me, caregivers: s.caregivers, tz: s.timezone, error: "" });
   writeJson("fams.me", s.me);
   writeJson("fams.tz", s.timezone);
   S.phase = !s.me && s.caregivers.length ? "who" : "ready";
@@ -289,16 +289,17 @@ const unsent = () => {
   return n ? ` ${n} catatan belum terkirim dan akan ikut terhapus.` : "";
 };
 
+const BODY_FOLDERS = ["popok", "kesehatan"];
 const DIAPER = { wet: ["yes", "no"], both: ["yes", "yes"], poo: ["unknown", "yes"] };
 
 const actions = {
   quick: () => sheet.open("quick"),
   open: (el) => {
     const name = el.dataset.sheet;
-    if (name === "med" || name === "photo") {
+    if (name === "med" || name === "chat") {
       sheet.close();
       if (name === "med") S.healthTab = "med";
-      location.hash = name === "med" ? "#/health" : "#/photos";
+      location.hash = name === "med" ? "#/health" : "#/ask";
     } else sheet.open(name);
   },
   close: () => sheet.close(),
@@ -457,18 +458,71 @@ const actions = {
   "logout-go": () => leave("/api/logout", "Sudah keluar"),
   revoke: () => sheet.open("confirm", { heading: "Keluarkan semua HP?", text: `Semua HP dan browser, termasuk ini, harus memasukkan PIN lagi.${unsent()}`, go: "revoke-go", label: "Keluarkan semua" }),
   "revoke-go": () => leave("/api/devices/revoke", "Semua HP sudah dikeluarkan"),
+  "photo-read": () => usePhoto({ read: true }),
+  "photo-save": () => usePhoto({ save: true }),
+  "photo-both": () => usePhoto({ save: true, read: true }),
+  "kia-row": (el) => sheet.useRow(Number(el.dataset.value)),
+  "manual-form": (el) => sheet.set({ form: { type: el.dataset.value }, error: "" }),
+  "save-reading": async () => {
+    let entry;
+    try {
+      entry = sheet.readingEntry();
+    } catch (e) {
+      return sheet.set({ error: e.message });
+    }
+    if (entry.record) return record(entry.record, now(), entry.data);
+    if (entry.moment) {
+      sheet.set({ busy: "Menyimpan foto…", error: "" });
+      try {
+        await archive(sheet.F.file, entry.moment.category, entry.moment.caption);
+      } catch (e) {
+        return sheet.set({ busy: false, error: trouble(e, { quiet: true }) });
+      }
+      sheet.close();
+      return toast("Foto tersimpan di Drive");
+    }
+    const out = await command(entry.path, entry.data, (o) => o.message);
+    if (out) S.chat.push({ text: `Tersimpan: ${out.message}` });
+    return forceRender();
+  },
+  "draft-save": async (el) => {
+    const m = S.chat[Number(el.dataset.id)];
+    if (!m?.draft || m.draft.busy) return;
+    m.draft.busy = true;
+    forceRender();
+    m.draft.clientId ??= newId(); // ketukan ulang setelah sinyal putus tidak menyimpan dua kali
+    try {
+      const out = await post("/api/assistant/save", { client_id: m.draft.clientId, draft_id: m.draft.id });
+      m.draft = null;
+      m.done = "Tersimpan";
+      S.chat.push({ text: out.message });
+      refreshAgain();
+    } catch (e) {
+      m.draft.busy = false;
+      if (e.status === 409) m.draft = null;
+      toast(trouble(e, { quiet: true }));
+    }
+    forceRender();
+  },
+  "draft-drop": (el) => {
+    const m = S.chat[Number(el.dataset.id)];
+    m.draft = null;
+    m.done = "Tidak disimpan";
+    forceRender();
+  },
   "ask-preset": (el) => askAssistant(el.textContent, el.dataset.value),
 };
 let lastConfirm = null;
 
 async function askAssistant(text, preset) {
   if (S.asking) return;
+  if (page() !== "ask") location.hash = "#/ask";
   S.chat.push({ mine: true, text });
   S.asking = true;
   forceRender();
   try {
-    const out = await post("/api/ask", preset ? { preset } : { question: text }, { timeout: 25000 });
-    S.chat.push({ text: out.text, source: out.source });
+    const out = await post("/api/assistant", preset ? { preset } : { text }, { timeout: 25000 });
+    S.chat.push({ text: out.text, source: out.source, draft: out.draft, go: out.go });
   } catch (e) {
     S.chat.push({ text: trouble(e, { quiet: true }) });
   }
@@ -477,20 +531,72 @@ async function askAssistant(text, preset) {
   requestAnimationFrame(() => document.querySelector(".say:last-child")?.scrollIntoView({ block: "start" }));
 }
 
-/** Kecilkan foto di HP: hemat kuota dan tetap di bawah batas perantara. */
-async function shrink(file) {
-  const MAX = 2000;
+/** Salinan kecil untuk AI saja. Berkas asli tidak pernah dikecilkan sebelum masuk arsip. */
+async function copyForAi(file) {
+  const MAX = 1568;
   try {
     const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
     const k = Math.min(1, MAX / Math.max(bmp.width, bmp.height));
     const canvas = Object.assign(document.createElement("canvas"), { width: Math.round(bmp.width * k), height: Math.round(bmp.height * k) });
     canvas.getContext("2d").drawImage(bmp, 0, 0, canvas.width, canvas.height);
     bmp.close();
-    const blob = await new Promise((ok) => canvas.toBlob(ok, "image/jpeg", 0.85));
-    return blob && blob.size < file.size ? new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" }) : file;
+    const blob = await new Promise((ok) => canvas.toBlob(ok, "image/jpeg", 0.88));
+    if (blob) return blob;
   } catch {
-    return file; // format yang tidak dikenal browser dikirim apa adanya
+    // jatuh ke pesan di bawah
   }
+  throw new Error("Browser ini tidak bisa membuka format fotonya.");
+}
+
+// --- Foto: pilih, simpan, baca ---
+
+const ARCHIVE = { number: "susu_kontrol", kia: "obat_kia", label: "obat_kia", bottle: "susu_kontrol", moment: "harian", diaper: "popok", skin: "kesehatan" };
+
+function pickPhoto(file) {
+  if (!file) return;
+  if (F().preview) URL.revokeObjectURL(F().preview);
+  sheet.open("photo", { file, preview: URL.createObjectURL(file), kind: "", busy: false });
+}
+
+async function archive(file, category, caption) {
+  const body = new FormData();
+  body.append("category", category);
+  body.append("caption", caption || "");
+  body.append("files", file);
+  await call("/api/photos/upload", { method: "POST", form: body, timeout: 90000 });
+}
+
+/** save dan read dipilih pengguna untuk foto ini saja. */
+async function usePhoto({ save, read }) {
+  const { file, kind } = sheet.F;
+  if (read && !kind) return sheet.set({ error: "Pilih dulu apa yang mau dibaca." });
+  // Judul momen baru ada setelah dibaca, jadi penyimpanannya menyusul di lembar hasil
+  const later = save && read && kind === "moment";
+  sheet.set({ busy: read ? "Membaca foto…" : "Menyimpan foto…", error: "" });
+  let saved = null;
+  if (save && !later) saved = archive(file, ARCHIVE[kind] || "harian", "").then(() => true, (e) => trouble(e, { quiet: true }));
+  if (!read) {
+    const done = await saved;
+    if (done !== true) return sheet.set({ busy: false, error: `Foto belum tersimpan. ${done}` });
+    sheet.close();
+    toast("Foto tersimpan di Drive");
+    return refresh();
+  }
+  let result;
+  try {
+    const form = new FormData();
+    form.append("kind", kind);
+    form.append("photo", await copyForAi(file), "foto.jpg");
+    result = await call("/api/photo/read", { method: "POST", form, timeout: 25000 });
+  } catch (e) {
+    result = { ok: false, why: "failed", kind, cards: [], notes: [], message: e.network ? "" : e.message };
+    if (e.network || e.status === 401) trouble(e, { quiet: true });
+  }
+  S.chat.push({ mine: true, text: `Foto dibaca: ${sheet.KINDS[kind][0]}` });
+  if (sheet.isOpen()) sheet.set({ ...sheet.startReading(result), name: "reading", busy: false, saveToDrive: later });
+  const done = await saved;
+  if (saved) toast(done === true ? "Foto asli tersimpan di Drive" : `Foto belum tersimpan di Drive. ${done}`);
+  return undefined;
 }
 
 const forms = {
@@ -509,17 +615,14 @@ const forms = {
   photo: async (form) => {
     const files = [...form.files.files];
     if (!files.length) return toast("Pilih fotonya dulu.");
+    if (BODY_FOLDERS.includes(form.category.value) && !form.keep.checked) return toast("Centang dulu bila foto ini memang mau disimpan ke Drive.");
     const button = form.querySelector('button[type="submit"]');
     button.disabled = true;
     let sent = 0;
     try {
       for (const file of files) {
         button.textContent = `Mengirim ${sent + 1} dari ${files.length}…`;
-        const body = new FormData();
-        body.append("category", form.category.value);
-        body.append("caption", form.caption.value.trim());
-        body.append("files", await shrink(file));
-        await call("/api/photos/upload", { method: "POST", form: body, timeout: 60000 });
+        await archive(file, form.category.value, form.caption.value.trim());
         sent += 1;
       }
       form.reset();
@@ -553,9 +656,20 @@ document.addEventListener("submit", (ev) => {
   forms[ev.target.dataset.form]?.(ev.target);
 });
 $("sheet").addEventListener("input", (ev) => {
-  if (ev.target.name) sheet.F[ev.target.name] = ev.target.value;
+  const el = ev.target;
+  if (el.name) sheet.F[el.name] = el.type === "checkbox" ? el.checked : el.value;
+  if (el.dataset.tick) $("sheet").querySelector(`[name="ok_${el.dataset.tick}"]`).checked = sheet.F[`ok_${el.dataset.tick}`] = false; // isi berubah, cek ulang
+});
+document.addEventListener("change", (ev) => {
+  if (ev.target.dataset.pick !== "photo") return;
+  pickPhoto(ev.target.files[0]);
+  ev.target.value = "";
+});
+$("sheet").addEventListener("close", () => {
+  if (sheet.F.preview) URL.revokeObjectURL(sheet.F.preview);
 });
 $("app").addEventListener("change", (ev) => {
+  if (ev.target.name === "category") ev.target.form.querySelector(".body-note").hidden = !BODY_FOLDERS.includes(ev.target.value);
   if (ev.target.type === "file") ev.target.closest("label").querySelector("span").textContent = ev.target.files.length ? `${ev.target.files.length} foto dipilih` : "Pilih foto";
 });
 

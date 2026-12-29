@@ -5,7 +5,7 @@ import { createQueue } from "./queue.js";
 export const S = {
   phase: "boot", // boot | login | who | ready | away (dibuka tanpa sinyal)
   online: true,
-  me: null, caregivers: [], tz: "Asia/Jakarta", skew: 0,
+  me: null, caregivers: [], bodyNote: "", tz: "Asia/Jakarta", skew: 0,
   home: null, homeAt: 0,
   logTab: "day", date: null, days: {}, history: null,
   healthTab: "med", meds: null, growth: null,

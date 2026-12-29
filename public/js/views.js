@@ -235,7 +235,7 @@ export function more(theme) {
   const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
   return `<main><header class="page"><h1>Lainnya</h1></header>${connection()}
     <section class="card list">${act("who", "user", S.me ? esc(S.me.name) : "Pilih nama", "Pencatat di HP ini")}</section>
-    <section class="card list">${link("#/photos", "photo", "Foto", "Kirim ke Google Drive keluarga")}${link("#/ask", "chat", "Tanya asisten", "Berdasarkan catatan keluarga")}
+    <section class="card list">${link("#/photos", "photo", "Foto", "Kirim ke Google Drive keluarga")}${link("#/ask", "chat", "Asisten", "Tanya, catat lewat cerita, baca foto")}
       ${link("#/summary", "note", "Ringkasan untuk dokter", "7 hari terakhir, siap cetak")}${act("export", "file", "Unduh data", "30 hari terakhir, format CSV")}</section>
     <section class="card"><h2>Tampilan</h2><div class="chips">${THEMES.map(([k, label]) => `<button class="chip" aria-pressed="${k === theme}" data-act="theme" data-value="${k}">${label}</button>`).join("")}</div></section>
     ${standalone ? "" : `<section class="card"><h2>Pasang di layar utama</h2>${S.install ? `<button class="btn main" data-act="install">${icon("phone")}Pasang aplikasi</button>` : "<p>iPhone: buka di Safari, ketuk Bagikan, lalu <b>Tambah ke Layar Utama</b>. Android: menu browser, lalu <b>Instal aplikasi</b>.</p>"}</section>`}
@@ -256,6 +256,7 @@ export function photos() {
   const form = p.configured
     ? `<form class="card" data-form="photo"><label for="ph-cat">Folder</label><select id="ph-cat" name="category">${p.categories.map((c) => `<option value="${esc(c.key)}">${esc(c.label)}</option>`).join("")}</select>
        <label for="ph-note">Catatan (boleh kosong)</label><input id="ph-note" name="caption" maxlength="200">
+       <div class="body-note med-state late" hidden><b>${esc(S.bodyNote)}</b><label class="check"><input type="checkbox" name="keep"><span>Tetap simpan ke Google Drive</span></label></div>
        <label class="btn file">${icon("photo")}<span>Pilih foto</span><input type="file" name="files" accept="image/*" multiple></label>
        <button class="btn main" type="submit" ${S.uploading ? "disabled" : ""}>${S.uploading ? esc(S.uploading) : "Kirim foto"}</button></form>`
     : `<section class="card">${blank("cloud", "Google Drive belum tersambung", "Pemilik perlu menyambungkannya dulu di server.")}</section>`;
@@ -267,10 +268,13 @@ export function photos() {
 
 export function ask() {
   const presets = [["today", "Ringkasan hari ini"], ["pattern", "Pola 7 hari"], ["doctor", "Pertanyaan untuk dokter"]];
-  const label = { off: "Asisten AI belum aktif. Ini ringkasan dari catatan keluarga.", local: "Dari catatan, tanpa AI", timeout: "AI terlalu lama menjawab. Ini ringkasan dari catatan.", emergency: "Tanda bahaya", ai: "Jawaban AI, bukan diagnosis" };
-  return `<main class="ask">${back("Tanya asisten")}${connection()}
+  const label = { busy: "Asisten AI sedang sibuk. Ini ringkasan dari catatan keluarga.", off: "Asisten AI belum aktif. Ini ringkasan dari catatan keluarga.", local: "Dari catatan, tanpa AI", timeout: "AI terlalu lama menjawab. Ini ringkasan dari catatan.", emergency: "Tanda bahaya", ai: "Jawaban AI, bukan diagnosis" };
+  return `<main class="ask">${back("Asisten")}${connection()}
     <div class="chips">${presets.map(([k, t]) => `<button class="chip" data-act="ask-preset" data-value="${k}" ${S.asking ? "disabled" : ""}>${t}</button>`).join("")}</div>
-    <div class="talk" aria-live="polite">${S.chat.map((m) => `<div class="say ${m.mine ? "mine" : m.source || ""}">${m.source ? `<small>${label[m.source] || ""}</small>` : ""}${esc(m.text)}</div>`).join("")}
+    <div class="talk" aria-live="polite">${S.chat.length ? "" : `<div class="say">Halo! Ceritakan yang baru terjadi, misalnya "tadi jam 9 ganti popok pipis", tanyakan pola hari ini, atau lampirkan foto. Tidak ada yang tersimpan sebelum Anda menekan Simpan.</div>`}
+    ${S.chat.map((m, i) => `<div class="say ${m.mine ? "mine" : m.source || ""}">${m.source && label[m.source] ? `<small>${label[m.source]}</small>` : ""}${esc(m.text)}${
+      m.draft ? `<div class="btns"><button class="btn main" data-act="draft-save" data-id="${i}" ${m.draft.busy ? "disabled" : ""}>${m.draft.busy ? "Menyimpan…" : esc(m.draft.label)}</button><button class="btn" data-act="draft-drop" data-id="${i}" ${m.draft.busy ? "disabled" : ""}>Abaikan</button></div>` : ""
+    }${m.done ? `<small class="done">${m.done}</small>` : ""}${m.go === "meds" ? '<div class="btns"><a class="btn" href="#/health" data-act="to-meds">Buka menu Obat</a></div>' : ""}</div>`).join("")}
     ${S.asking ? '<div class="say wait">Membaca catatan…</div>' : ""}</div>
-    <form class="askbar" data-form="ask"><input name="q" aria-label="Pertanyaan" placeholder="Tulis pertanyaan" maxlength="1000" autocomplete="off"><button class="btn main" ${S.asking ? "disabled" : ""}>Kirim</button></form></main>`;
+    <form class="askbar" data-form="ask"><label class="round attach" aria-label="Lampirkan foto">${icon("photo")}<input type="file" accept="image/*" data-pick="photo"></label><input name="q" aria-label="Pesan untuk asisten" placeholder="Tulis atau dikte pesan" maxlength="1000" autocomplete="off"><button class="btn main" ${S.asking ? "disabled" : ""}>Kirim</button></form></main>`;
 }

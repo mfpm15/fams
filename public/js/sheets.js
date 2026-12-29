@@ -1,5 +1,5 @@
 // Lembar bawah: semua tombol berada di jangkauan ibu jari, simpan selalu di paling bawah.
-import { clock, describe, duration, hm, lastTimeAt, minuteOfDay, num, SIDES, whenLabel } from "./format.js";
+import { clock, dateShort, describe, duration, hm, lastTimeAt, minuteOfDay, num, SIDES, whenLabel } from "./format.js";
 import { icon } from "./icons.js";
 import { S, now, readJson, writeJson } from "./state.js";
 import { esc, keepsRinging, tickText } from "./ui.js";
@@ -71,8 +71,33 @@ function timerRunning(t, name, key) {
 
 const SHEETS = {
   quick() {
-    const all = [["breast", "Menyusui"], ["bottle", "Botol"], ["pump", "Pompa"], ["diaper", "Popok"], ["sleep", "Tidur"], ["med", "Obat"], ["temperature", "Suhu", "temp"], ["cry", "Tangis"], ["tummy", "Tummy time"], ["photo", "Foto"]];
-    return `${title("Catat apa?")}<div class="grid">${all.map(([k, label, look]) => `<button class="t-${look || k}" data-act="open" data-sheet="${k}"><i>${icon(look || k)}</i>${label}</button>`).join("")}</div>`;
+    const all = [["breast", "Menyusui"], ["bottle", "Botol"], ["pump", "Pompa"], ["diaper", "Popok"], ["sleep", "Tidur"], ["med", "Obat"], ["temperature", "Suhu", "temp"], ["cry", "Tangis"], ["tummy", "Tummy time"]];
+    return `${title("Catat apa?")}<div class="grid">${all.map(([k, label, look]) => `<button class="t-${look || k}" data-act="open" data-sheet="${k}"><i>${icon(look || k)}</i>${label}</button>`).join("")}
+      <label class="tile t-photo"><i>${icon("photo")}</i>Foto<input type="file" accept="image/*" data-pick="photo"></label>
+      <button class="t-note" data-act="open" data-sheet="chat"><i>${icon("chat")}</i>Tanya</button></div>`;
+  },
+
+  photo() {
+    const body = F.kind === "diaper" || F.kind === "skin";
+    const b = (act, label, main) => `<button class="btn ${main ? "main" : ""} wide" data-act="${act}" data-key="${act}" ${F.busy ? "disabled" : ""}>${label}</button>`;
+    return `${title("Foto ini untuk apa?")}<img class="shot" src="${F.preview}" alt="Foto yang dipilih">
+      <h3>Mau dibaca sebagai</h3>${chips("kind", Object.entries(KINDS).map(([k, v]) => [k, v[0]]))}
+      ${body && S.bodyNote ? `<p class="med-state late"><b>${esc(S.bodyNote)}</b>Bawaannya tidak disimpan ke Drive</p>` : ""}${problem()}
+      ${F.busy ? `<p class="center" role="status">${esc(F.busy)}</p>` : ""}
+      ${body ? b("photo-read", "Baca saja", true) + b("photo-both", "Simpan ke Drive dan baca") + b("photo-save", "Simpan ke Drive saja") : b("photo-both", "Simpan dan baca", true) + b("photo-read", "Baca saja") + b("photo-save", "Simpan saja")}
+      <p class="hint">Dibaca berarti salinan kecil foto ini dikirim ke AI Claude. Disimpan berarti berkas aslinya masuk Google Drive keluarga.</p>`;
+  },
+
+  reading() {
+    const r = F.result;
+    const cards = r.cards.map((c) => `<div class="danger-card" role="alert">${icon("alert")}<div><b>${esc(c.title)}</b><p>${esc(c.text)}</p></div></div>`).join("");
+    const seen = r.visible ? `<h3>Yang tampak di foto</h3><p>${esc(r.visible)}</p>` : "";
+    const asks = r.questions?.length ? `<h3>Tanyakan ke bidan atau dokter</h3><ul>${r.questions.map((q) => `<li>${esc(q)}</li>`).join("")}</ul>` : "";
+    const trick = r.instructions_in_image ? '<p class="hint">Ada tulisan perintah di foto ini. Tulisan itu diabaikan.</p>' : "";
+    const notes = r.notes.map((n) => `<p class="note-line">${esc(n)}</p>`).join("");
+    const body = r.kind === "diaper" || r.kind === "skin";
+    return `${cards}${title(esc(F.form ? "Periksa dulu, baru simpan" : KINDS[r.kind][0]))}<img class="shot ${r.kind === "label" || r.kind === "kia" ? "stick" : ""}" src="${F.preview}" alt="Foto yang dibaca">
+      ${whyText(r)}${trick}${seen}${asks}${notes}${body ? '<button class="btn main wide" data-act="close">Tutup</button>' : readingForm(r)}`;
   },
 
   breast() {
@@ -155,6 +180,85 @@ function napSheet(kind, label) {
   if (t) return timerRunning(t, kind);
   return `${title(label, kind)}<button class="btn big main wide" data-act="timer" data-kind="${kind}" data-op="start">${icon("play")}Mulai sekarang</button>
     <h3>Sudah selesai? Isi jamnya</h3><div class="pair"><label>Mulai<input class="time" type="time" name="start" value="${F.start}"></label><label>Selesai<input class="time" type="time" name="end" value="${F.end}"></label></div>${saveBtn()}`;
+}
+
+// --- Hasil baca foto ---
+
+export const KINDS = {
+  number: ["Angka alat ukur"], kia: ["Buku KIA"], label: ["Label obat"], bottle: ["Botol susu"], moment: ["Momen"], diaper: ["Isi popok"], skin: ["Kulit"],
+};
+const LABEL = { name: "Nama obat", strength: "Kekuatan", dose_text: "Takaran sekali minum", frequency_text: "Berapa kali sehari", meal_text: "Aturan makan", other_text: "Petunjuk lain" };
+const WHY = {
+  unclear: "Fotonya kurang jelas untuk dibaca. Isi sendiri atau foto ulang.",
+  no_unit: "Satuannya tidak terlihat, jadi angkanya tidak diisikan.",
+  fahrenheit: "Termometer ini memakai °F. Ubah ke °C lalu ukur lagi.",
+  out_of_range: "Angkanya di luar batas wajar. Periksa alatnya.",
+  not_matching: "Foto ini tampaknya bukan yang dipilih.",
+  failed: "AI belum bisa membaca foto ini. Isi sendiri di bawah.",
+  off: "Pembaca foto belum aktif. Isi sendiri di bawah.",
+  limit: "Batas baca foto per jam sudah tercapai. Isi sendiri di bawah.",
+};
+const whyText = (r) => (r.message || WHY[r.why] ? `<p class="med-state late"><b>${esc(r.message || WHY[r.why])}</b>${r.shown ? `Terbaca: ${esc(r.shown)}` : ""}</p>` : "");
+
+/** Isian awal dari hasil baca. Semuanya masih bisa diubah dan belum tersimpan. */
+export function startReading(result) {
+  const f = result.form || { label: { type: "medicine" }, bottle: { type: "bottle", ml: 60 }, kia: { type: "measure" }, moment: { type: "moment", title: "", keywords: [], category: "harian" } }[result.kind] || null;
+  const start = { result, form: f, error: "", ...measureFields(f || {}) };
+  if (f?.type === "temperature") Object.assign(start, { temp: f.temp, site: "ketiak" });
+  if (f?.type === "bottle") Object.assign(start, { ml: f.ml, milk: "ASIP" });
+  if (f?.type === "moment") Object.assign(start, { m_title: f.title, m_words: f.keywords.join(", "), category: f.category });
+  if (f?.type === "medicine") {
+    start.recipient = "";
+    for (const k of Object.keys(LABEL)) Object.assign(start, { [`l_${k}`]: result.fields?.[k] || "", [`ok_${k}`]: false });
+  }
+  return start;
+}
+const measureFields = (f) => ({ v_weight: f.weight_g ?? "", v_length: f.length_cm ?? "", v_head: f.head_cm ?? "", v_date: f.date || "" });
+export const useRow = (i) => set({ ...measureFields(F.result.rows[i]), row: i, error: "" });
+
+const field = (name, label, attrs = "") => `<label>${label}<input name="${name}" value="${esc(F[name] ?? "")}" ${attrs}></label>`;
+
+function readingForm(r) {
+  const type = F.form?.type;
+  if (!type) {
+    if (r.kind !== "number") return '<button class="btn wide" data-act="close">Tutup</button>';
+    return '<div class="pair"><button class="btn big" data-act="manual-form" data-value="measure">Isi ukuran</button><button class="btn big" data-act="manual-form" data-value="temperature">Isi suhu</button></div>';
+  }
+  if (type === "measure") {
+    const rows = r.rows?.length > 1
+      ? `<h3>Baris yang terbaca</h3><div class="chips">${r.rows.map((x, i) => `<button type="button" class="chip" data-act="kia-row" data-value="${i}" data-key="row-${i}" aria-pressed="${i === (F.row ?? r.rows.length - 1)}">${x.date ? dateShort(x.date) : `Baris ${i + 1}`}</button>`).join("")}</div>` : "";
+    return `${rows}${field("v_weight", "Berat (gram)", 'inputmode="numeric"')}<div class="pair">${field("v_length", "Panjang (cm)", 'inputmode="decimal"')}${field("v_head", "Lingkar kepala (cm)", 'inputmode="decimal"')}</div>${field("v_date", "Tanggal diukur (kosong = hari ini)", 'type="date"')}${saveBtn("Simpan ukuran", "save-reading")}`;
+  }
+  if (type === "temperature") {
+    F.temp ??= 36.7;
+    F.site ??= "ketiak";
+    return `${stepper("temp", "°C", 0.1, 0.5)}${chips("site", [["ketiak", "Ketiak"], ["telinga", "Telinga"], ["dahi", "Dahi"], ["rektal", "Rektal"]])}${saveBtn(`Simpan ${num(F.temp)} °C`, "save-reading")}`;
+  }
+  if (type === "bottle") return `<h3>Sisa atau isi di foto (perkiraan)</h3>${stepper("ml", "ml", 5, 20)}<h3>Bila sudah diminum, jenisnya</h3>${chips("milk", [["ASIP", "ASIP"], ["Formula", "Formula"], ["Campuran", "Campuran"]])}${saveBtn(`Catat diminum ${num(F.ml)} ml (perkiraan)`, "save-reading")}`;
+  if (type === "moment") return `${field("m_title", "Judul", 'maxlength="70"')}${field("m_words", "Kata kunci, pisahkan dengan koma", 'maxlength="120"')}${F.saveToDrive ? saveBtn("Simpan ke Drive", "save-reading") : '<button class="btn main wide" data-act="close">Tutup</button>'}`;
+  return `<h3>Untuk siapa</h3>${chips("recipient", [["baby", "Bayi"], ["mother", "Ibu"], ["father", "Ayah"]])}
+    <h3>Cocokkan dengan label, lalu centang</h3>${Object.entries(LABEL).map(([k, name]) => `<div class="tickrow"><label>${name}${r.doubtful?.includes(k) ? "<em>tidak terbaca pasti</em>" : ""}<input name="l_${k}" data-tick="${k}" maxlength="120" value="${esc(F[`l_${k}`])}"></label>
+      <label class="tick"><input type="checkbox" name="ok_${k}" ${F[`ok_${k}`] ? "checked" : ""} aria-label="${name} sudah cocok dengan label"><span>Cocok</span></label></div>`).join("")}${saveBtn("Daftarkan obat, tanpa alarm", "save-reading")}`;
+}
+
+export function readingEntry() {
+  const type = F.form.type;
+  if (type === "temperature") return { record: "temperature", data: { temp: F.temp.toFixed(1), site: F.site } };
+  if (type === "bottle") return { record: "bottle", data: { milk: F.milk, ml: F.ml, estimate: true } };
+  if (type === "measure") {
+    if (![F.v_weight, F.v_length, F.v_head].some((v) => String(v).trim())) throw new Error("Isi minimal satu ukuran.");
+    return { path: "/api/measure", data: { weight_g: F.v_weight, length_cm: F.v_length, head_cm: F.v_head, date: F.v_date, from_photo: true } };
+  }
+  if (type === "moment") {
+    if (!F.m_title.trim()) throw new Error("Beri judul singkat dulu.");
+    return { moment: { category: F.category, caption: [F.m_title.trim(), F.m_words.trim()].filter(Boolean).join(" · ") } };
+  }
+  const fields = Object.fromEntries(Object.keys(LABEL).map((k) => [k, F[`l_${k}`].trim()]));
+  if (!fields.name) throw new Error("Isi nama obatnya.");
+  if (!F.recipient) throw new Error("Pilih obat ini untuk siapa.");
+  const unchecked = Object.keys(LABEL).filter((k) => fields[k] && !F[`ok_${k}`]);
+  if (unchecked.length) throw new Error(`Centang dulu setelah dicocokkan: ${unchecked.map((k) => LABEL[k].toLowerCase()).join(", ")}.`);
+  return { path: "/api/meds/label", data: { fields, checked: Object.keys(LABEL).filter((k) => fields[k]), recipient: F.recipient } };
 }
 
 /** Ubah isian lembar menjadi catatan siap kirim. */
