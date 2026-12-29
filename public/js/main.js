@@ -2,12 +2,12 @@
 import { call, download, newId, post, setCsrf } from "./api.js";
 import { clock, shiftDay } from "./format.js";
 import * as sheet from "./sheets.js";
-import { forgetEverything, now, onDelivered, onPaint, queue, readJson, repaint, S, storage, syncClock, writeJson } from "./state.js";
+import { forgetEverything, now, onArchived, onDelivered, onPaint, queue, readJson, repaint, S, storage, syncClock, thumbWith, uploads, writeJson } from "./state.js";
 import { refreshClocks } from "./ui.js";
 import * as views from "./views.js";
 
 const $ = (id) => document.getElementById(id);
-const PAGES = ["home", "log", "health", "more", "photos", "ask", "summary"];
+const PAGES = ["home", "log", "health", "more", "photos", "ask", "summary", "recap"];
 const page = () => PAGES.find((p) => location.hash === `#/${p}`) || "home";
 const theme = () => storage.getItem("fams.theme") || "auto";
 
@@ -23,8 +23,7 @@ function render() {
   else if (S.phase === "ready") html = p === "more" ? views.more(theme()) : views[p]();
   // Isian yang sedang diketik tidak boleh hilang karena penyegaran berkala
   const typing = $("app").contains(document.activeElement) && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
-  const holds = typing || $("app").querySelector('input[type="file"]')?.files.length;
-  if (holds && shown === S.phase + p && !render.force) return;
+  if (typing && shown === S.phase + p && !render.force) return;
   render.force = false;
   const focus = document.activeElement?.dataset?.act ? [document.activeElement.dataset.act, document.activeElement.dataset.id || document.activeElement.dataset.value || ""] : null;
   if (render.last !== html) $("app").innerHTML = render.last = html;
@@ -117,7 +116,8 @@ async function loadPage() {
     if (!S.home) await loadHome();
     S.meds = await get("/api/meds");
   } else if (p === "health") S.growth = await get("/api/growth");
-  else if (p === "photos") S.photos = await get("/api/photos");
+  else if (p === "photos") S.album = await get(`/api/memories?q=${encodeURIComponent(S.albumQuery)}`);
+  else if (p === "recap" && !S.recap?.dirty) S.recap = await get(`/api/recap?month=${S.recap?.month || S.home?.today.slice(0, 7) || ""}`);
   else if (p === "summary") S.summary = (await get("/api/summary")).text;
 }
 
@@ -128,6 +128,7 @@ function refresh() {
     try {
       const stop = await queue.flush();
       if (stop) throw stop;
+      uploads.run();
       await Promise.all([page() === "home" ? loadHome() : null, loadPage()]);
     } catch (e) {
       trouble(e, { quiet: true });
@@ -285,11 +286,10 @@ async function leave(path, text) {
   toast(text);
 }
 const unsent = () => {
-  const n = queue.list().length;
-  return n ? ` ${n} catatan belum terkirim dan akan ikut terhapus.` : "";
+  const bits = [[queue.list().length, "catatan"], [uploads.list().length, "foto atau video"]].filter(([n]) => n).map(([n, what]) => `${n} ${what}`);
+  return bits.length ? ` ${bits.join(" dan ")} belum terkirim dan akan ikut terhapus.` : "";
 };
 
-const BODY_FOLDERS = ["popok", "kesehatan"];
 const DIAPER = { wet: ["yes", "no"], both: ["yes", "yes"], poo: ["unknown", "yes"] };
 
 const actions = {
@@ -472,18 +472,56 @@ const actions = {
     }
     if (entry.record) return record(entry.record, now(), entry.data);
     if (entry.moment) {
-      sheet.set({ busy: "Menyimpan foto…", error: "" });
-      try {
-        await archive(sheet.F.file, entry.moment.category, entry.moment.caption);
-      } catch (e) {
-        return sheet.set({ busy: false, error: trouble(e, { quiet: true }) });
-      }
+      archive(sheet.F.file, entry.moment.category, { title: entry.moment.title, keywords: entry.moment.keywords });
       sheet.close();
-      return toast("Foto tersimpan di Drive");
+      return toast("Foto dikirim ke Album");
     }
     const out = await command(entry.path, entry.data, (o) => o.message);
     if (out) S.chat.push({ text: `Tersimpan: ${out.message}` });
     return forceRender();
+  },
+  "add-files": () => {
+    const { files, category, title } = sheet.F;
+    if (!category) return sheet.set({ error: "Pilih dulu jenis fotonya." });
+    for (const f of files) archive(f, category, { title: files.length === 1 ? (title || "").trim() : "" });
+    sheet.close();
+    return toast(`${files.length} berkas dikirim ke Album`);
+  },
+  "upload-retry": (el) => uploads.retry(el.dataset.id),
+  "upload-drop": (el) => uploads.drop(el.dataset.id),
+  memory: (el) => {
+    const m = [...(S.album?.items || []), ...(S.album?.on_this_day || [])].find((x) => x.id === el.dataset.id);
+    if (m) sheet.open("memory", { memory: m, e_title: m.title, e_words: m.keywords, e_date: m.date });
+  },
+  "memory-save": async () => {
+    const { memory, e_title, e_words, e_date } = sheet.F;
+    await command(`/api/memories/${memory.id}/edit`, { title: e_title, keywords: e_words, taken_on: e_date }, "Kenangan diperbarui");
+  },
+  "album-more": async () => {
+    const a = S.album;
+    try {
+      const next = await get(`/api/memories?q=${encodeURIComponent(S.albumQuery)}&page=${Math.ceil(a.items.length / 60)}`);
+      a.items.push(...next.items);
+      a.more = next.more;
+    } catch (e) {
+      trouble(e);
+    }
+    repaint();
+  },
+  "album-clear": () => {
+    S.albumQuery = "";
+    S.album = null;
+    forceRender();
+    refresh();
+  },
+  "recap-month": async (el) => {
+    const [y, m] = S.recap.month.split("-").map(Number);
+    const next = new Date(Date.UTC(y, m - 1 + Number(el.dataset.step), 1)).toISOString().slice(0, 7);
+    if (next > (S.home?.today || "9").slice(0, 7)) return;
+    S.recap = { month: next };
+    forceRender();
+    refreshing = null;
+    refresh();
   },
   "draft-save": async (el) => {
     const m = S.chat[Number(el.dataset.id)];
@@ -532,15 +570,14 @@ async function askAssistant(text, preset) {
 }
 
 /** Salinan kecil untuk AI saja. Berkas asli tidak pernah dikecilkan sebelum masuk arsip. */
-async function copyForAi(file) {
-  const MAX = 1568;
+async function smaller(file, MAX, quality) {
   try {
     const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
     const k = Math.min(1, MAX / Math.max(bmp.width, bmp.height));
     const canvas = Object.assign(document.createElement("canvas"), { width: Math.round(bmp.width * k), height: Math.round(bmp.height * k) });
     canvas.getContext("2d").drawImage(bmp, 0, 0, canvas.width, canvas.height);
     bmp.close();
-    const blob = await new Promise((ok) => canvas.toBlob(ok, "image/jpeg", 0.88));
+    const blob = await new Promise((ok) => canvas.toBlob(ok, "image/jpeg", quality));
     if (blob) return blob;
   } catch {
     // jatuh ke pesan di bawah
@@ -558,13 +595,19 @@ function pickPhoto(file) {
   sheet.open("photo", { file, preview: URL.createObjectURL(file), kind: "", busy: false });
 }
 
-async function archive(file, category, caption) {
-  const body = new FormData();
-  body.append("category", category);
-  body.append("caption", caption || "");
-  body.append("files", file);
-  await call("/api/photos/upload", { method: "POST", form: body, timeout: 90000 });
+thumbWith((file) => smaller(file, 480, 0.75));
+onArchived((item) => {
+  toast(item.meta.title ? `Tersimpan di Album: ${item.meta.title}` : "Foto asli tersimpan di Album");
+  if (page() === "photos") refreshAgain();
+});
+
+/** Tanggal ambil dari berkas; HP tanpa keterangan memberi tanggal hari ini. */
+function takenOn(file) {
+  const today = S.home?.today || new Date().toISOString().slice(0, 10);
+  const day = new Date(file.lastModified || Date.now()).toLocaleDateString("en-CA", { timeZone: S.tz });
+  return day > today ? today : day;
 }
+const archive = (file, category, extra = {}) => uploads.add(file, { category, title: "", keywords: "", taken_on: takenOn(file), keep: true, ...extra });
 
 /** save dan read dipilih pengguna untuk foto ini saja. */
 async function usePhoto({ save, read }) {
@@ -572,21 +615,17 @@ async function usePhoto({ save, read }) {
   if (read && !kind) return sheet.set({ error: "Pilih dulu apa yang mau dibaca." });
   // Judul momen baru ada setelah dibaca, jadi penyimpanannya menyusul di lembar hasil
   const later = save && read && kind === "moment";
-  sheet.set({ busy: read ? "Membaca foto…" : "Menyimpan foto…", error: "" });
-  let saved = null;
-  if (save && !later) saved = archive(file, ARCHIVE[kind] || "harian", "").then(() => true, (e) => trouble(e, { quiet: true }));
+  if (save && !later) archive(file, ARCHIVE[kind] || "harian");
   if (!read) {
-    const done = await saved;
-    if (done !== true) return sheet.set({ busy: false, error: `Foto belum tersimpan. ${done}` });
     sheet.close();
-    toast("Foto tersimpan di Drive");
-    return refresh();
+    return toast("Foto dikirim ke Album. Boleh ditutup, nanti dilanjutkan.");
   }
+  sheet.set({ busy: "Membaca foto…", error: "" });
   let result;
   try {
     const form = new FormData();
     form.append("kind", kind);
-    form.append("photo", await copyForAi(file), "foto.jpg");
+    form.append("photo", await smaller(file, 1568, 0.88), "foto.jpg");
     result = await call("/api/photo/read", { method: "POST", form, timeout: 25000 });
   } catch (e) {
     result = { ok: false, why: "failed", kind, cards: [], notes: [], message: e.network ? "" : e.message };
@@ -594,8 +633,6 @@ async function usePhoto({ save, read }) {
   }
   S.chat.push({ mine: true, text: `Foto dibaca: ${sheet.KINDS[kind][0]}` });
   if (sheet.isOpen()) sheet.set({ ...sheet.startReading(result), name: "reading", busy: false, saveToDrive: later });
-  const done = await saved;
-  if (saved) toast(done === true ? "Foto asli tersimpan di Drive" : `Foto belum tersimpan di Drive. ${done}`);
   return undefined;
 }
 
@@ -612,30 +649,20 @@ const forms = {
       requestAnimationFrame(() => $("pin")?.focus());
     }
   },
-  photo: async (form) => {
-    const files = [...form.files.files];
-    if (!files.length) return toast("Pilih fotonya dulu.");
-    if (BODY_FOLDERS.includes(form.category.value) && !form.keep.checked) return toast("Centang dulu bila foto ini memang mau disimpan ke Drive.");
-    const button = form.querySelector('button[type="submit"]');
-    button.disabled = true;
-    let sent = 0;
-    try {
-      for (const file of files) {
-        button.textContent = `Mengirim ${sent + 1} dari ${files.length}…`;
-        await archive(file, form.category.value, form.caption.value.trim());
-        sent += 1;
-      }
-      form.reset();
-      toast(`${sent} foto terkirim`);
-    } catch (e) {
-      toast(`${sent ? `${sent} foto terkirim. ` : ""}${e.network ? "Sinyal putus saat mengirim. Cek daftar di bawah sebelum mengulang." : e.message}`);
-      form.files.value = "";
-    }
-    button.disabled = false;
-    button.textContent = "Kirim foto";
-    form.querySelector(".file span").textContent = "Pilih foto";
+  search: (form) => {
+    S.albumQuery = form.q.value.trim();
+    S.album = null;
     document.activeElement?.blur();
-    return refresh();
+    forceRender();
+    refreshing = null;
+    refresh();
+  },
+  recap: async (form) => {
+    const text = form.text.value.trim();
+    const out = await command("/api/recap", { month: S.recap.month, text }, "Rekap tersimpan");
+    if (!out) return;
+    S.recap = { ...S.recap, text, dirty: false, approved_by: S.me?.name || "Anda" };
+    forceRender();
   },
   ask: (form) => {
     const q = form.q.value.trim();
@@ -669,8 +696,13 @@ $("sheet").addEventListener("close", () => {
   if (sheet.F.preview) URL.revokeObjectURL(sheet.F.preview);
 });
 $("app").addEventListener("change", (ev) => {
-  if (ev.target.name === "category") ev.target.form.querySelector(".body-note").hidden = !BODY_FOLDERS.includes(ev.target.value);
-  if (ev.target.type === "file") ev.target.closest("label").querySelector("span").textContent = ev.target.files.length ? `${ev.target.files.length} foto dipilih` : "Pilih foto";
+  if (ev.target.dataset.pick !== "album") return;
+  const files = [...ev.target.files];
+  ev.target.value = "";
+  if (files.length) sheet.open("addphotos", { files, category: "", title: "" });
+});
+$("app").addEventListener("input", (ev) => {
+  if (ev.target.name === "text" && S.recap) Object.assign(S.recap, { text: ev.target.value, dirty: true });
 });
 
 let touch = null;
@@ -725,4 +757,5 @@ if ("serviceWorker" in navigator) {
   }).catch(() => {});
 }
 
+uploads.load().then(() => uploads.run());
 boot();

@@ -9,6 +9,8 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("../public", import.meta.url));
 const port = Number(process.env.PORT || 4310);
 const target = new URL(process.env.API_ORIGIN || "http://127.0.0.1:8099");
+// Untuk mencoba jalur unggah langsung dengan Drive tiruan: EXTRA_CONNECT=http://127.0.0.1:8098
+const extra = process.env.EXTRA_CONNECT ? ` ${process.env.EXTRA_CONNECT}` : "";
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".png": "image/png", ".woff2": "font/woff2", ".webmanifest": "application/manifest+json", ".txt": "text/plain; charset=utf-8" };
 
 const rules = readFileSync(new URL("../netlify.toml", import.meta.url), "utf8").split("[[headers]]").slice(1).map((block) => ({
@@ -37,7 +39,7 @@ createServer((req, res) => {
     return;
   }
   const path = normalize(url.pathname === "/" ? "/index.html" : decodeURIComponent(url.pathname));
-  for (const r of rules) if (url.pathname.startsWith(r.prefix)) for (const [k, v] of r.headers) if (k !== "Strict-Transport-Security") res.setHeader(k, v);
+  for (const r of rules) if (url.pathname.startsWith(r.prefix)) for (const [k, v] of r.headers) if (k !== "Strict-Transport-Security") res.setHeader(k, v.replace("connect-src 'self'", `connect-src 'self'${extra}`));
   try {
     if (!join(root, path).startsWith(root)) throw new Error("di luar public/");
     res.setHeader("Content-Type", TYPES[extname(path)] || "application/octet-stream");

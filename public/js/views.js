@@ -1,13 +1,13 @@
 // Isi tiap halaman. Fungsi di sini hanya mengubah keadaan menjadi HTML.
-import { age, clock, dateLong, dateShort, dayName, duration, minuteOfDay, num, partOfDay, photoNote, SIDES, whenLabel } from "./format.js";
+import { age, clock, dateLong, dateShort, dayName, duration, minuteOfDay, num, partOfDay, SIDES, whenLabel } from "./format.js";
 import { icon, windowScene } from "./icons.js";
-import { S, now, persistent, queue } from "./state.js";
+import { S, now, persistent, queue, uploads } from "./state.js";
 import { agoText, blank, keepsRinging, esc, eventRow, loading, ribbon, segments, tickText, timerName, totalsLine, waitingRow } from "./ui.js";
 
 const TABS = [["home", "Beranda"], ["log", "Log"], ["plus", "Catat"], ["health", "Kesehatan"], ["more", "Lainnya"]];
 
 export function nav(page) {
-  const main = { ask: "more", photos: "more", summary: "more" }[page] || page;
+  const main = { ask: "more", photos: "more", summary: "more", recap: "more" }[page] || page;
   return TABS.map(([k, label]) =>
     k === "plus"
       ? `<button class="nav-plus" data-act="quick" aria-label="Catat sesuatu">${icon("plus")}</button>`
@@ -235,7 +235,7 @@ export function more(theme) {
   const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
   return `<main><header class="page"><h1>Lainnya</h1></header>${connection()}
     <section class="card list">${act("who", "user", S.me ? esc(S.me.name) : "Pilih nama", "Pencatat di HP ini")}</section>
-    <section class="card list">${link("#/photos", "photo", "Foto", "Kirim ke Google Drive keluarga")}${link("#/ask", "chat", "Asisten", "Tanya, catat lewat cerita, baca foto")}
+    <section class="card list">${link("#/photos", "photo", "Album", "Foto dan video asli di Google Drive")}${link("#/ask", "chat", "Asisten", "Tanya, catat lewat cerita, baca foto")}
       ${link("#/summary", "note", "Ringkasan untuk dokter", "7 hari terakhir, siap cetak")}${act("export", "file", "Unduh data", "30 hari terakhir, format CSV")}</section>
     <section class="card"><h2>Tampilan</h2><div class="chips">${THEMES.map(([k, label]) => `<button class="chip" aria-pressed="${k === theme}" data-act="theme" data-value="${k}">${label}</button>`).join("")}</div></section>
     ${standalone ? "" : `<section class="card"><h2>Pasang di layar utama</h2>${S.install ? `<button class="btn main" data-act="install">${icon("phone")}Pasang aplikasi</button>` : "<p>iPhone: buka di Safari, ketuk Bagikan, lalu <b>Tambah ke Layar Utama</b>. Android: menu browser, lalu <b>Instal aplikasi</b>.</p>"}</section>`}
@@ -243,27 +243,60 @@ export function more(theme) {
     ${persistent ? "" : '<p class="hint">Browser ini tidak mengizinkan penyimpanan. Catatan tanpa sinyal akan hilang bila aplikasi ditutup.</p>'}</main>`;
 }
 
-const back = (title) => `<header class="page back"><a class="round" href="#/more" aria-label="Kembali">${icon("left")}</a><h1>${title}</h1></header>`;
+const back = (title, to = "more") => `<header class="page back"><a class="round" href="#/${to}" aria-label="Kembali">${icon("left")}</a><h1>${title}</h1></header>`;
 
 export function summary() {
   const text = S.summary;
   return `<main class="print">${back("Ringkasan untuk dokter")}${connection()}${text ? `<section class="card pre">${esc(text)}</section><div class="btns"><button class="btn main" data-act="print">Cetak</button>${navigator.share ? '<button class="btn" data-act="share">Bagikan</button>' : ""}</div>` : needSignal()}</main>`;
 }
 
+const size = (n) => (n > 1048576 ? `${num(n / 1048576)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+
+function uploadRows() {
+  const list = uploads.list();
+  if (!list.length) return "";
+  return `<section class="card list"><h2>Sedang dikirim</h2>${list.map((u) => {
+    const pct = Math.floor((u.sent / u.file.size) * 100);
+    const status = u.state === "failed" ? esc(u.error) : u.state === "sending" ? `${pct}% dari ${size(u.file.size)}` : `Menunggu sinyal, ${pct}% terkirim`;
+    return `<div class="row t-photo"><span class="dot">${icon("cloud")}</span><span class="row-main"><b>${esc(u.meta.title || u.file.name || "Foto")}</b><small>${status}</small><progress max="100" value="${pct}"></progress></span>
+      <span class="row-side">${u.state === "failed" ? `<button class="link" data-act="upload-retry" data-id="${u.id}">Coba lagi</button>` : ""}<button class="link" data-act="upload-drop" data-id="${u.id}">Batal</button></span></div>`;
+  }).join("")}</section>`;
+}
+
+const tileFor = (m) => `<button class="photo-tile" data-act="memory" data-id="${m.id}" aria-label="${esc(m.title || m.category_label)}, ${dateShort(m.date)}">
+  ${m.thumb ? `<img src="/api/memories/${m.id}/thumb" alt="" loading="lazy">` : `<span>${icon(m.video ? "play" : m.body ? "note" : "photo")}</span>`}<small>${esc(m.title || m.category_label)}</small></button>`;
+
 export function photos() {
-  const p = S.photos;
-  if (!p) return `<main>${back("Foto")}${connection()}${needSignal()}</main>`;
-  const form = p.configured
-    ? `<form class="card" data-form="photo"><label for="ph-cat">Folder</label><select id="ph-cat" name="category">${p.categories.map((c) => `<option value="${esc(c.key)}">${esc(c.label)}</option>`).join("")}</select>
-       <label for="ph-note">Catatan (boleh kosong)</label><input id="ph-note" name="caption" maxlength="200">
-       <div class="body-note med-state late" hidden><b>${esc(S.bodyNote)}</b><label class="check"><input type="checkbox" name="keep"><span>Tetap simpan ke Google Drive</span></label></div>
-       <label class="btn file">${icon("photo")}<span>Pilih foto</span><input type="file" name="files" accept="image/*" multiple></label>
-       <button class="btn main" type="submit" ${S.uploading ? "disabled" : ""}>${S.uploading ? esc(S.uploading) : "Kirim foto"}</button></form>`
-    : `<section class="card">${blank("cloud", "Google Drive belum tersambung", "Pemilik perlu menyambungkannya dulu di server.")}</section>`;
-  const list = p.photos.length
-    ? `<section class="card list"><h2>Terakhir dikirim</h2>${p.photos.map((f) => `<a class="row t-photo" href="${esc(/^https:\/\//.test(f.url) ? f.url : "#/photos")}" target="_blank" rel="noopener noreferrer"><span class="dot">${icon("photo")}</span>
-      <span class="row-main"><b>${esc(f.category)}</b><small>${esc(photoNote(f.notes) || f.by)}</small></span><span class="row-side"><b>${dateShort(f.date)}</b><small>${f.at ? clock(f.at, S.tz) : ""}</small></span></a>`).join("")}</section>` : "";
-  return `<main>${back("Foto")}${connection()}${form}${list}</main>`;
+  const a = S.album;
+  const search = `<form class="searchbar" data-form="search" role="search"><input name="q" type="search" value="${esc(S.albumQuery)}" placeholder="Cari: pertama senyum" aria-label="Cari di album"><button class="btn">Cari</button></form>`;
+  if (!a) return `<main>${back("Album")}${connection()}${search}${uploadRows()}${needSignal()}</main>`;
+  const add = a.configured
+    ? `<div class="btns"><label class="btn main pickbtn">${icon("plus")}Tambah foto atau video<input type="file" accept="image/*,video/*" multiple data-pick="album"></label><a class="btn" href="#/recap">${icon("note")}Rekap bulan</a></div>`
+    : `<section class="card">${blank("cloud", "Arsip Drive belum disambungkan", "Pemilik perlu menyambungkan Google Drive khusus arsip sekali saja. Foto yang dipilih tetap menunggu di HP ini.")}</section><a class="btn" href="#/recap">${icon("note")}Rekap bulan</a>`;
+  const groups = new Map();
+  for (const m of a.items) {
+    const key = m.age_months == null ? m.date.slice(0, 7) : `Umur ${m.age_months} bulan`;
+    groups.set(key, [...(groups.get(key) || []), m]);
+  }
+  const found = S.albumQuery ? `<p class="hint">${a.total} hasil untuk "${esc(S.albumQuery)}" <button class="link" data-act="album-clear">Tampilkan semua</button></p>` : "";
+  const then = a.on_this_day.length ? `<section class="card"><h2>Tanggal ini, bulan lalu</h2><div class="photo-grid">${a.on_this_day.map(tileFor).join("")}</div></section>` : "";
+  const all = a.items.length
+    ? [...groups].map(([name, list]) => `<section class="card"><h2>${esc(name)}</h2><div class="photo-grid">${list.map(tileFor).join("")}</div></section>`).join("")
+    : `<section class="card">${S.albumQuery ? blank("photo", "Tidak ketemu", "Coba kata lain, misalnya nama kegiatan atau tempatnya.") : blank("photo", "Album masih kosong", "Foto dan video asli akan tersimpan di Google Drive keluarga.")}</section>`;
+  return `<main>${back("Album")}${connection()}${search}${add}${uploadRows()}${found}${then}${all}${a.more ? '<button class="btn wide" data-act="album-more">Tampilkan lagi</button>' : ""}</main>`;
+}
+
+export function recap() {
+  const r = S.recap;
+  if (!r || r.text === undefined) return `<main>${back("Rekap bulan", "photos")}${connection()}${needSignal()}</main>`;
+  const [y, m] = r.month.split("-").map(Number);
+  const name = new Intl.DateTimeFormat("id-ID", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(y, m - 1, 1)));
+  const last = r.month >= (S.home?.today || r.month).slice(0, 7);
+  return `<main>${back("Rekap bulan", "photos")}${connection()}
+    <div class="daybar"><button class="round" data-act="recap-month" data-step="-1" aria-label="Bulan sebelumnya">${icon("left")}</button><div><b>${name}</b><small>${r.approved_by && !r.dirty ? `Disetujui ${esc(r.approved_by)}` : "Rancangan, belum disimpan"}</small></div>
+      <button class="round" data-act="recap-month" data-step="1" aria-label="Bulan berikutnya" ${last ? "disabled" : ""}>${icon("right")}</button></div>
+    <form class="card" data-form="recap"><label for="recap-text">Baca dan ubah seperlunya</label><textarea id="recap-text" name="text" rows="14" maxlength="6000">${esc(r.text)}</textarea>
+      <button class="btn main wide">Setujui dan simpan</button></form></main>`;
 }
 
 export function ask() {

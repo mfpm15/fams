@@ -1,6 +1,7 @@
 // Keadaan aplikasi. Yang disimpan di HP hanya: nama pencatat, antrean, tema, dan pilihan terakhir.
-import { newId, post } from "./api.js";
+import { call, newId, post } from "./api.js";
 import { createQueue } from "./queue.js";
+import { browserStore, createUploads } from "./uploads.js";
 
 export const S = {
   phase: "boot", // boot | login | who | ready | away (dibuka tanpa sinyal)
@@ -9,7 +10,7 @@ export const S = {
   home: null, homeAt: 0,
   logTab: "day", date: null, days: {}, history: null,
   healthTab: "med", meds: null, growth: null,
-  photos: null, summary: "", chat: [], asking: false,
+  album: null, albumQuery: "", recap: null, summary: "", chat: [], asking: false,
   error: "", install: null, update: null,
 };
 
@@ -59,12 +60,34 @@ export const queue = createQueue({
   send: (body) => post("/api/log", body),
 });
 
+let arrived = () => {};
+export const onArchived = (fn) => (arrived = fn);
+let makeThumb = async () => null;
+/** Pembuat gambar kecil; diisi oleh main.js karena butuh canvas. */
+export const thumbWith = (fn) => (makeThumb = fn);
+
+export const uploads = createUploads({
+  store: browserStore(), uuid: () => newId(), onChange: () => paint(), onDone: (item) => arrived(item),
+  start: (body) => post("/api/memories", body, { timeout: 25000 }),
+  progress: (id) => post(`/api/memories/${id}/progress`, {}, { timeout: 25000 }),
+  part: (id, offset, blob) => call(`/api/memories/${id}/part?offset=${offset}`, { method: "PUT", raw: blob, timeout: 25000 }),
+  async direct(url, blob, range) {
+    const r = await fetch(url, { method: "PUT", headers: { "Content-Range": range }, body: blob, redirect: "manual", signal: AbortSignal.timeout(180000) });
+    if (r.type === "opaqueredirect") throw new Error("jawaban tidak terbaca");
+  },
+  async thumb(id, file, meta) {
+    const blob = file.type.startsWith("image/") && !["popok", "kesehatan"].includes(meta.category) ? await makeThumb(file) : null;
+    if (blob) await call(`/api/memories/${id}/thumb`, { method: "PUT", raw: blob });
+  },
+});
+
 /** Hapus semua jejak keluarga dari HP ini. Tema dibiarkan karena bukan data keluarga. */
 export function forgetEverything() {
+  uploads.clear();
   for (const k of Array.from({ length: storage.length }, (_, i) => storage.key(i))) {
     if (k?.startsWith("fams.") && k !== "fams.theme") storage.removeItem(k);
   }
   Object.assign(S, {
-    me: null, caregivers: [], home: null, homeAt: 0, days: {}, history: null, meds: null, growth: null, photos: null, summary: "", chat: [],
+    me: null, caregivers: [], home: null, homeAt: 0, days: {}, history: null, meds: null, growth: null, album: null, albumQuery: "", recap: null, summary: "", chat: [],
   });
 }

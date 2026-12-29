@@ -88,6 +88,24 @@ const SHEETS = {
       <p class="hint">Dibaca berarti salinan kecil foto ini dikirim ke AI Claude. Disimpan berarti berkas aslinya masuk Google Drive keluarga.</p>`;
   },
 
+  addphotos() {
+    const n = F.files.length;
+    const cats = S.album?.categories || [];
+    const body = cats.find((c) => c.key === F.category)?.body;
+    return `${title(n === 1 ? "Simpan ke Album" : `Simpan ${n} berkas ke Album`, "photo")}<h3>Jenisnya</h3>${chips("category", cats.map((c) => [c.key, esc(c.label)]))}
+      ${n === 1 ? `<label>Judul (boleh kosong)<input name="title" maxlength="70" value="${esc(F.title)}"></label>` : ""}
+      ${body ? `<p class="med-state late"><b>${esc(S.bodyNote)}</b>Biasanya foto seperti ini tidak perlu disimpan. Lanjutkan hanya bila memang perlu.</p>` : ""}
+      ${saveBtn(body ? "Tetap simpan ke Drive" : "Simpan", "add-files")}<p class="hint">Berkas asli dikirim tanpa dikecilkan.</p>`;
+  },
+
+  memory() {
+    const m = F.memory;
+    return `${title(esc(m.title || m.category_label))}${m.thumb ? `<img class="shot" src="/api/memories/${m.id}/thumb" alt="">` : ""}
+      <p>${dateShort(m.date)}${m.age_months != null ? ` · umur ${m.age_months} bulan` : ""} · dari ${esc(m.by)}</p>
+      ${m.url.startsWith("https://") ? `<a class="btn wide" href="${esc(m.url)}" target="_blank" rel="noopener noreferrer">Buka berkas asli di Drive</a>` : ""}
+      ${m.old ? '<p class="hint">Arsip lama dari Telegram. Judulnya tidak diubah dari sini.</p>' : `<label>Judul<input name="e_title" maxlength="70" value="${esc(F.e_title)}"></label><label>Kata kunci<input name="e_words" maxlength="160" value="${esc(F.e_words)}"></label><label>Tanggal<input type="date" name="e_date" value="${esc(F.e_date)}"></label>${saveBtn("Simpan perubahan", "memory-save")}`}`;
+  },
+
   reading() {
     const r = F.result;
     const cards = r.cards.map((c) => `<div class="danger-card" role="alert">${icon("alert")}<div><b>${esc(c.title)}</b><p>${esc(c.text)}</p></div></div>`).join("");
@@ -235,7 +253,7 @@ function readingForm(r) {
     return `${stepper("temp", "°C", 0.1, 0.5)}${chips("site", [["ketiak", "Ketiak"], ["telinga", "Telinga"], ["dahi", "Dahi"], ["rektal", "Rektal"]])}${saveBtn(`Simpan ${num(F.temp)} °C`, "save-reading")}`;
   }
   if (type === "bottle") return `<h3>Sisa atau isi di foto (perkiraan)</h3>${stepper("ml", "ml", 5, 20)}<h3>Bila sudah diminum, jenisnya</h3>${chips("milk", [["ASIP", "ASIP"], ["Formula", "Formula"], ["Campuran", "Campuran"]])}${saveBtn(`Catat diminum ${num(F.ml)} ml (perkiraan)`, "save-reading")}`;
-  if (type === "moment") return `${field("m_title", "Judul", 'maxlength="70"')}${field("m_words", "Kata kunci, pisahkan dengan koma", 'maxlength="120"')}${F.saveToDrive ? saveBtn("Simpan ke Drive", "save-reading") : '<button class="btn main wide" data-act="close">Tutup</button>'}`;
+  if (type === "moment") return `${field("m_title", "Judul", 'maxlength="70"')}${field("m_words", "Kata kunci, pisahkan dengan koma", 'maxlength="120"')}${F.saveToDrive ? saveBtn("Simpan ke Album", "save-reading") : '<button class="btn main wide" data-act="close">Tutup</button>'}`;
   return `<h3>Untuk siapa</h3>${chips("recipient", [["baby", "Bayi"], ["mother", "Ibu"], ["father", "Ayah"]])}
     <h3>Cocokkan dengan label, lalu centang</h3>${Object.entries(LABEL).map(([k, name]) => `<div class="tickrow"><label>${name}${r.doubtful?.includes(k) ? "<em>tidak terbaca pasti</em>" : ""}<input name="l_${k}" data-tick="${k}" maxlength="120" value="${esc(F[`l_${k}`])}"></label>
       <label class="tick"><input type="checkbox" name="ok_${k}" ${F[`ok_${k}`] ? "checked" : ""} aria-label="${name} sudah cocok dengan label"><span>Cocok</span></label></div>`).join("")}${saveBtn("Daftarkan obat, tanpa alarm", "save-reading")}`;
@@ -251,7 +269,7 @@ export function readingEntry() {
   }
   if (type === "moment") {
     if (!F.m_title.trim()) throw new Error("Beri judul singkat dulu.");
-    return { moment: { category: F.category, caption: [F.m_title.trim(), F.m_words.trim()].filter(Boolean).join(" · ") } };
+    return { moment: { category: F.category, title: F.m_title.trim(), keywords: F.m_words.trim() } };
   }
   const fields = Object.fromEntries(Object.keys(LABEL).map((k) => [k, F[`l_${k}`].trim()]));
   if (!fields.name) throw new Error("Isi nama obatnya.");

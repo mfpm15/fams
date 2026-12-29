@@ -10,14 +10,14 @@ export class ApiError extends Error {
 let csrf = "";
 export const setCsrf = (value) => (csrf = value || "");
 
-async function once(path, { method, body, form, timeout }) {
+async function once(path, { method, body, form, raw, timeout }) {
   const headers = { Accept: "application/json" };
   if (method !== "GET") headers["X-CSRF-Token"] = csrf;
   if (body) headers["Content-Type"] = "application/json";
   let res;
   try {
     res = await fetch(path, {
-      method, headers, body: form || (body ? JSON.stringify(body) : undefined),
+      method, headers, body: raw || form || (body ? JSON.stringify(body) : undefined),
       credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(timeout),
     });
   } catch {
@@ -34,8 +34,8 @@ async function once(path, { method, body, form, timeout }) {
   return data;
 }
 
-export async function call(path, { method = "GET", body, form, timeout = 15000 } = {}) {
-  const opts = { method, body, form, timeout };
+export async function call(path, { method = "GET", body, form, raw, timeout = 15000 } = {}) {
+  const opts = { method, body, form, raw, timeout };
   try {
     return await once(path, opts);
   } catch (e) {
