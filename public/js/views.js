@@ -104,7 +104,7 @@ function setupCard() {
 /** Satu kotak untuk semua: kalimat umum langsung tersimpan, sisanya disiapkan asisten. */
 const story = () => `<form class="story" data-form="story"><label for="story-text">Tulis atau ucapkan apa yang terjadi</label><div><input id="story-text" name="q" maxlength="800" autocomplete="off" enterkeyhint="send" placeholder="asip 60 ml jam 9">
   <button class="round main" aria-label="Kirim">${icon("send")}</button></div></form>`;
-const nextChips = (list) => (list.length ? `<div class="next" role="group" aria-label="Sekali ketuk langsung tercatat">${list.map((n, i) => `<button class="chip t-${n.key}" data-act="next" data-id="${i}">${icon(n.do === "timer" ? "play" : "plus")}${esc(n.label)}</button>`).join("")}</div>` : "");
+const nextChips = (list) => (list.length ? `<div class="next" role="group" aria-label="Sekali ketuk langsung tercatat">${list.map((n, i) => `<button class="chip t-${n.key}" data-act="next" data-id="${i}">${icon(n.do === "timer" ? "play" : "plus")}${esc(n.label.replace(/ ml$/, "\u00a0ml"))}</button>`).join("")}</div>` : "");
 
 const QUICK = [["breast", "Menyusui"], ["bottle", "Botol"], ["pump", "Pompa"], ["diaper", "Popok"], ["sleep", "Tidur"]];
 

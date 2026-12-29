@@ -135,18 +135,18 @@ const SHEETS = {
     const start = (side) => `<button class="btn big ${next === side ? "main" : ""}" data-act="timer" data-kind="dbf" data-op="start" data-side="${side}">${icon("play")}Mulai ${SIDES[side]}${next === side ? "<small>giliran ini</small>" : ""}</button>`;
     return `${title("Menyusui", "breast")}<div class="pair">${start("left")}${start("right")}</div>
       <h3>Sudah selesai? Catat durasinya</h3>${chips("minutes", [[10, "10m"], [15, "15m"], [20, "20m"], [30, "30m"]])}
-      ${chips("side", [["left", "Kiri"], ["right", "Kanan"], ["both", "Keduanya"]])}${when("Selesai kapan")}${saveBtn()}`;
+      ${chips("side", [["left", "Kiri"], ["right", "Kanan"], ["both", "Keduanya"]])}${when("Selesai kapan")}<div class="end-bar">${saveBtn()}</div>`;
   },
 
   bottle() {
     const s = S.home?.stock;
     const stock = F.milk === "ASIP" && s?.ml ? `<label class="check"><input type="checkbox" name="from_stock" ${F.from_stock ? "checked" : ""}><span>Ambil dari stok (${num(s.ml)} ml), yang tertua dulu</span></label>` : "";
     return `${title("Botol", "bottle")}${chips("milk", [["ASIP", "ASIP"], ["Formula", "Formula"], ["Campuran", "Campuran"]])}
-      <h3>Yang benar-benar diminum</h3>${stepper("ml", "ml", 5, 20)}${stock}${when()}${saveBtn(`Simpan ${num(F.ml)} ml`)}`;
+      <h3>Yang benar-benar diminum</h3>${stepper("ml", "ml", 5, 20)}${stock}${when()}<div class="end-bar">${saveBtn(`Simpan ${num(F.ml)} ml`)}</div>`;
   },
 
   pump() {
-    return `${title("Pompa ASI", "pump")}<h3>Hasil</h3>${stepper("ml", "ml", 5, 20)}<h3>Durasi (boleh kosong)</h3>${chips("minutes", [[10, "10m"], [15, "15m"], [20, "20m"], [30, "30m"]])}<h3>Masukkan ke stok</h3>${chips("stock", [["", "Tidak"], ["ruang", "Suhu ruang"], ["kulkas", "Kulkas"], ["freezer", "Freezer"]])}${when()}${saveBtn(`Simpan ${num(F.ml)} ml`)}`;
+    return `${title("Pompa ASI", "pump")}<h3>Hasil</h3>${stepper("ml", "ml", 5, 20)}<h3>Durasi (boleh kosong)</h3>${chips("minutes", [[10, "10m"], [15, "15m"], [20, "20m"], [30, "30m"]])}<h3>Masukkan ke stok</h3>${chips("stock", [["", "Tidak"], ["ruang", "Suhu ruang"], ["kulkas", "Kulkas"], ["freezer", "Freezer"]])}${when()}<div class="end-bar">${saveBtn(`Simpan ${num(F.ml)} ml`)}</div>`;
   },
 
   diaper() {
