@@ -46,12 +46,14 @@ export function chosenTime() {
   return now() - F.when * 60;
 }
 
-const title = (text, name, key) => `<h2 id="sheet-title" class="t-${key || name}">${name ? `<span class="dot">${icon(name)}</span>` : ""}${text}</h2>`;
+/** Lembar tambahan dari modul lain. */
+export const register = (more) => Object.assign(SHEETS, more);
+export const title = (text, name, key) => `<h2 id="sheet-title" class="t-${key || name}">${name ? `<span class="dot">${icon(name)}</span>` : ""}${text}</h2>`;
 const chip = (field, value, label, on) =>
   `<button type="button" class="chip" data-act="pick" data-field="${field}" data-value="${value}" data-key="${field}-${value}" aria-pressed="${on}">${label}</button>`;
-const chips = (field, options) => `<div class="chips">${options.map(([v, l]) => chip(field, v, l, String(F[field]) === String(v))).join("")}</div>`;
-const problem = () => (F.error ? `<p class="error" role="alert">${esc(F.error)}</p>` : "");
-const saveBtn = (label = "Simpan", act = "save") => `${problem()}<button class="btn main wide" data-act="${act}" data-key="save" ${F.busy ? "disabled" : ""}>${F.busy ? "Menyimpan…" : label}</button>`;
+export const chips = (field, options) => `<div class="chips">${options.map(([v, l]) => chip(field, v, l, String(F[field]) === String(v))).join("")}</div>`;
+export const problem = () => (F.error ? `<p class="error" role="alert">${esc(F.error)}</p>` : "");
+export const saveBtn = (label = "Simpan", act = "save") => `${problem()}<button class="btn main wide" data-act="${act}" data-key="save" ${F.busy ? "disabled" : ""}>${F.busy ? "Menyimpan…" : label}</button>`;
 
 function when(label = "Kapan") {
   return `<h3>${label}</h3>${chips("when", [[0, "Sekarang"], [10, "10m lalu"], [30, "30m lalu"], [60, "1j lalu"], ["clock", "Jam lain"]])}
@@ -104,7 +106,9 @@ const SHEETS = {
     return `${title(esc(m.title || m.category_label))}${m.thumb ? `<div class="shot-slot"><img class="shot big" src="/api/memories/${m.id}/thumb" alt="" data-instead="${m.video ? "play" : "photo"}"></div>` : ""}
       <p>${dateShort(m.date)}${m.age_months != null ? ` · umur ${m.age_months} bulan` : ""} · dari ${esc(m.by)}</p>
       ${m.url.startsWith("https://") ? `<a class="btn wide" href="${esc(m.url)}" target="_blank" rel="noopener noreferrer">${m.video ? "Putar video di Drive" : "Buka berkas asli di Drive"}</a><p class="hint">Berkas asli meminta akun Google keluarga.</p>` : ""}
-      ${m.old ? '<p class="hint">Arsip lama dari Telegram. Judulnya tidak diubah dari sini.</p>' : `<label>Judul<input name="e_title" maxlength="70" value="${esc(F.e_title)}"></label><label>Kata kunci<input name="e_words" maxlength="160" value="${esc(F.e_words)}"></label><label>Tanggal<input type="date" name="e_date" value="${esc(F.e_date)}"></label>${saveBtn("Simpan perubahan", "memory-save")}`}`;
+      <label>Judul<input name="e_title" maxlength="70" value="${esc(F.e_title)}"></label>${m.old ? "" : `<label>Kata kunci<input name="e_words" maxlength="160" value="${esc(F.e_words)}"></label>`}<label>Tanggal<input type="date" name="e_date" value="${esc(F.e_date)}"></label>
+      <h3>Jenisnya</h3>${chips("e_kind", (S.album?.categories || []).map((c) => [c.key, esc(c.label)]))}${saveBtn("Simpan perubahan", "memory-save")}
+      <button class="btn danger wide" data-act="memory-remove">Keluarkan dari Album</button><p class="hint">Berkas aslinya tetap ada di Google Drive.</p>`;
   },
 
   reading() {
@@ -168,12 +172,10 @@ const SHEETS = {
     const e = F.event;
     const d = describe(e);
     const at = e.at ? `${clock(e.at, S.tz)}${e.end_at && e.end_at !== e.at ? ` sampai ${clock(e.end_at, S.tz)}` : ""}` : "Jam tidak diketahui";
-    const why = e.can_delete ? "" : `<p class="hint">Catatan ${d.key === "med" ? "obat" : "ini"} dikoreksi lewat Telegram.</p>`;
     return `${title(esc(d.title), d.key)}<p class="big">${esc(d.detail) || at}</p><p>${d.detail ? `${at} · ` : ""}dicatat ${esc(e.by)}</p>
       ${e.notes && d.key !== "med" && d.key !== "photo" ? `<p>${esc(e.notes)}</p>` : ""}
       ${e.photo_url?.startsWith("https://") ? `<a class="btn wide" href="${esc(e.photo_url)}" target="_blank" rel="noopener noreferrer">Buka foto</a>` : ""}
-      ${e.can_move ? `<label for="move">Ubah jam</label><div class="inline"><input class="time" id="move" type="time" name="clock" value="${F.clock || clock(e.at, S.tz)}"><button class="btn" data-act="event-move">Simpan jam</button></div>` : ""}
-      ${problem()}${why}<div class="btns">${e.can_delete ? `<button class="btn danger" data-act="event-delete">${icon("trash")}Hapus</button>` : ""}<button class="btn" data-act="close">Tutup</button></div>`;
+      ${problem()}<div class="btns">${d.key === "photo" ? `<button class="btn main" data-act="event-photo">${icon("edit")}Ubah di Album</button>` : `<button class="btn main" data-act="event-edit">${icon("edit")}Ubah</button>`}${e.can_delete ? `<button class="btn danger" data-act="event-delete">${icon("trash")}Hapus</button>` : ""}</div>`;
   },
 
   taken() {
@@ -230,7 +232,7 @@ export function startReading(result) {
 const measureFields = (f) => ({ v_weight: f.weight_g ?? "", v_length: f.length_cm ?? "", v_head: f.head_cm ?? "", v_date: f.date || "" });
 export const useRow = (i) => set({ ...measureFields(F.result.rows[i]), row: i, error: "" });
 
-const field = (name, label, attrs = "") => `<label>${label}<input name="${name}" value="${esc(F[name] ?? "")}" ${attrs}></label>`;
+export const field = (name, label, attrs = "") => `<label>${label}<input name="${name}" value="${esc(F[name] ?? "")}" ${attrs}></label>`;
 
 function readingForm(r) {
   const type = F.form?.type;

@@ -8,6 +8,8 @@ import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../public", import.meta.url));
 const port = Number(process.env.PORT || 4310);
+// Cookie berlaku untuk semua port di satu alamat. HOST=127.0.0.3 memisahkan percobaan dari aplikasi keluarga di laptop.
+const host = process.env.HOST || "127.0.0.1";
 const target = new URL(process.env.API_ORIGIN || "http://127.0.0.1:8099");
 // Untuk mencoba jalur unggah langsung dengan Drive tiruan: EXTRA_CONNECT=http://127.0.0.1:8098
 const extra = process.env.EXTRA_CONNECT ? ` ${process.env.EXTRA_CONNECT}` : "";
@@ -38,8 +40,16 @@ createServer((req, res) => {
     req.pipe(up);
     return;
   }
+  // Alat pemeriksa tampilan dari luar repo, hanya bila diminta: AUDIT=C:/folder-alat
+  if (process.env.AUDIT && ["/periksa-tampilan.js", "/lembar.html", "/lembar.js"].includes(url.pathname)) {
+    return res.writeHead(200, { "Content-Type": TYPES[extname(url.pathname)] }).end(readFileSync(join(process.env.AUDIT, url.pathname)));
+  }
   const path = normalize(url.pathname === "/" ? "/index.html" : decodeURIComponent(url.pathname));
   for (const r of rules) if (url.pathname.startsWith(r.prefix)) for (const [k, v] of r.headers) if (k !== "Strict-Transport-Security") res.setHeader(k, v.replace("connect-src 'self'", `connect-src 'self'${extra}`));
+  if (process.env.AUDIT) {
+    res.setHeader("Content-Security-Policy", String(res.getHeader("Content-Security-Policy")).replace("frame-ancestors 'none'", "frame-ancestors 'self'"));
+    res.removeHeader("X-Frame-Options");
+  }
   try {
     if (!join(root, path).startsWith(root)) throw new Error("di luar public/");
     res.setHeader("Content-Type", TYPES[extname(path)] || "application/octet-stream");
@@ -47,4 +57,4 @@ createServer((req, res) => {
   } catch {
     res.writeHead(404).end("Tidak ada");
   }
-}).listen(port, "127.0.0.1", () => console.log(`http://127.0.0.1:${port} -> ${target.origin}`));
+}).listen(port, host, () => console.log(`http://${host}:${port} -> ${target.origin}`));

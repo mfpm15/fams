@@ -1,5 +1,6 @@
 // Isi tiap halaman. Fungsi di sini hanya mengubah keadaan menjadi HTML.
 import { age, clock, dateLong, dateShort, dayName, duration, minuteOfDay, num, partOfDay, SIDES, whenLabel } from "./format.js";
+import { doseLabel } from "./forms.js";
 import { T } from "./health-texts.js";
 import { icon, windowScene } from "./icons.js";
 import { S, now, persistent, queue, uploads } from "./state.js";
@@ -9,7 +10,7 @@ import { agoText, blank, esc, eventRow, helpBox, loading, ribbon, segments, sour
 const TABS = [["home", "Beranda"], ["log", "Log"], ["plus", "Catat"], ["health", "Kesehatan"], ["more", "Lainnya"]];
 
 export function nav(page) {
-  const main = { ask: "more", photos: "more", summary: "more", recap: "more", danger: "more" }[page] || page;
+  const main = { ask: "more", photos: "more", summary: "more", recap: "more", danger: "more", family: "more", medlog: "health" }[page] || page;
   return TABS.map(([k, label]) =>
     k === "plus"
       ? `<button class="nav-plus" data-act="quick" aria-label="Catat sesuatu">${icon("plus")}</button>`
@@ -44,12 +45,16 @@ export function login() {
 }
 
 export function who() {
-  return `<main class="gate"><div class="gate-art sky-card-${partOfDay(minuteOfDay(now(), S.tz))}">${windowScene(partOfDay(minuteOfDay(now(), S.tz)))}</div>
-    <section class="card"><h1>Siapa yang memakai HP ini?</h1>
+  const art = `<div class="gate-art sky-card-${partOfDay(minuteOfDay(now(), S.tz))}">${windowScene(partOfDay(minuteOfDay(now(), S.tz)))}</div>`;
+  if (!S.caregivers.length) {
+    return `<main class="gate">${art}<form class="card" data-form="first"><h1>Siapa nama Anda?</h1><p>Nama ini ditulis di setiap catatan. Anda menjadi pemilik dan bisa menambahkan pengasuh lain.</p>
+      <label for="first-name">Nama panggilan</label><input id="first-name" name="name" maxlength="40" autocomplete="off" placeholder="Ayah" required>
+      ${S.error ? `<p class="error" role="alert">${esc(S.error)}</p>` : ""}<button class="btn main">Lanjut</button></form></main>`;
+  }
+  return `<main class="gate">${art}<section class="card"><h1>Siapa yang memakai HP ini?</h1>
     <p>Nama ini ditulis di setiap catatan. Bisa diganti kapan saja di Lainnya.</p>
     ${S.caregivers.map((c) => `<button class="btn big" data-act="identity" data-id="${c.id}">${icon("user")}${esc(c.name)}</button>`).join("")}
-    <p class="hint">Ada nama yang belum muncul? Pemilik menambahkannya di Telegram: <code>/pengaturan tambah_pengasuh</code></p>
-    </section></main>`;
+    <p class="hint">Nama Anda belum ada? Minta pemilik menambahkannya di Lainnya, lalu Keluarga.</p></section></main>`;
 }
 
 export function away() {
@@ -87,6 +92,13 @@ const resumeCard = (r) => `<section class="card timer t-${r.kind}"><div class="t
   <div><h2>${timerName(r.kind)} dijeda</h2><small>Sejak ${clock(r.since, S.tz)}. Waktu sebelum jeda sudah tersimpan.</small></div></div>
   <div class="btns"><button class="btn main" data-act="timer" data-kind="${r.kind}" data-op="start">${icon("play")}Lanjut ${timerName(r.kind).toLowerCase()}</button></div></section>`;
 
+/** Muncul sampai umur bayi dan kontak darurat terisi, karena keduanya dipakai di peringatan bahaya. */
+function setupCard() {
+  if (!S.online || (!S.setup && S.contacts)) return "";
+  const step = (done, act, title, text) => `<button class="row" data-act="${act}" ${done ? "disabled" : ""}><span class="dot">${icon(done ? "check" : "plus")}</span><span class="row-main"><b>${title}</b><small>${done ? "Sudah diisi" : text}</small></span>${done ? "" : icon("right")}</button>`;
+  return `<section class="card list setup"><h2>Lengkapi dulu</h2>${step(!S.setup, "open-baby", "Profil bayi", "Tanggal lahir untuk menilai suhu")}${step(Boolean(S.contacts), "open-contacts", "Kontak darurat", "IGD terdekat dan bidan")}${S.caregivers.length < 2 ? step(false, "open-person", "Pengasuh lain", "Boleh nanti") : ""}</section>`;
+}
+
 const QUICK = [["breast", "Menyusui"], ["bottle", "Botol"], ["pump", "Pompa"], ["diaper", "Popok"], ["sleep", "Tidur"]];
 
 export function home() {
@@ -106,7 +118,7 @@ export function home() {
   </div>`;
   const pump = `<button class="card strip t-pump" data-act="open" data-sheet="pump"><span class="dot">${icon("pump")}</span><span><b>Pompa</b>
     <small>${h.pump ? agoText(h.pump.at) : "Belum ada catatan"}</small></span><span class="strip-end"><b>${num(t.pump_ml)} ml</b><small>hari ini</small></span></button>`;
-  return `<main>${greet}${connection()}${h.timers.map(timerCard).join("")}${h.resumable.map(resumeCard).join("")}${cards}${five}${pump}
+  return `<main>${greet}${connection()}${h.timers.map(timerCard).join("")}${h.resumable.map(resumeCard).join("")}${cards}${five}${setupCard()}${pump}
     ${waitingList()}
     <section class="card list"><h2>Terbaru<a class="link" href="#/log">Lihat semua</a></h2>
     ${h.recent.length ? h.recent.map((e) => eventRow(e)).join("") : blank("note", "Belum ada catatan", "Ketuk salah satu tombol di atas untuk mulai.")}</section></main>`;
@@ -163,16 +175,20 @@ function medSchedule(m) {
 function meds() {
   if (!S.meds) return needSignal();
   const silent = S.meds.alarms ? "" : `<p class="notice quiet">${icon("bell-off")}<span><b>Aplikasi ini tidak membunyikan alarm obat.</b> Bila perlu, pasang alarm di HP.</span></p>`;
-  if (!S.meds.meds.length) return `${silent}<section class="card">${blank("med", "Belum ada obat", "Foto labelnya lewat tombol tambah di bawah, atau tambahkan lewat Telegram dengan <code>/obat_baru</code>.")}</section>`;
+  const addMed = `<button class="btn main wide" data-act="open-med">${icon("plus")}Tambah obat</button>`;
+  if (!S.meds.meds.length) return `${silent}<section class="card">${blank("med", "Belum ada obat", "Isi sendiri dari etiketnya, atau foto labelnya lewat tombol + di bawah.", addMed)}</section>`;
   const today = S.home?.today;
-  return silent + S.meds.meds.map((m) => {
+  const live = S.meds.meds.filter((m) => !m.ended);
+  const done = S.meds.meds.filter((m) => m.ended);
+  const card = (m) => {
     const facts = [m.dose, m.strength, medSchedule(m), m.meal].filter(Boolean).map(esc).join(" · ");
     const btn = (act, label, cls = "") => `<button class="btn ${cls}" data-act="med" data-id="${m.id}" data-op="${act}">${label}</button>`;
     return `<section class="card med"><span class="who ${m.recipient_type === "baby" ? "baby" : ""}">${esc(m.recipient)}</span><h2>${esc(m.name)}</h2>
-      <p class="facts">${facts}</p>${m.note ? `<p class="facts">${esc(m.note)}</p>` : ""}
+      <button class="round flat" data-act="open-medmenu" data-id="${m.id}" aria-label="Pilihan untuk ${esc(m.name)}">${icon("more")}</button><p class="facts">${facts}</p>${m.note ? `<p class="facts">${esc(m.note)}</p>` : ""}
       <p class="med-state">${m.last_at ? `<b>Terakhir ${whenLabel(m.last_at, S.tz, today)}</b>dicatat ${esc(m.last_by)}` : "<b>Belum pernah dicatat</b>"}</p>
-      ${m.paused ? '<p class="facts">Sedang dijeda. Lanjutkan lewat Telegram.</p>' : `<div class="btns">${btn("taken", `${icon("check")}Sudah diminum`, "main")}${btn("other", "Jam lain")}</div>`}</section>`;
-  }).join("") + '<p class="hint">Dosis terlewat? Jangan digandakan. Ikuti etiket atau tanyakan dokter dan apoteker.</p>';
+      ${m.ended ? "" : m.paused ? `<p class="facts">Sedang dijeda.</p><div class="btns"><button class="btn" data-act="med-resume" data-id="${m.id}">${icon("play")}Lanjutkan</button></div>` : `<div class="btns">${btn("taken", `${icon("check")}Sudah diminum`, "main")}${btn("other", "Jam lain")}</div>`}</section>`;
+  };
+  return silent + addMed + live.map(card).join("") + (done.length ? `<details class="fold"><summary>Sudah selesai (${done.length})</summary>${done.map(card).join("")}</details>` : "") + '<p class="hint">Dosis terlewat? Jangan digandakan. Ikuti etiket atau tanyakan dokter dan apoteker.</p>';
 }
 
 function trend(points, unit) {
@@ -200,17 +216,23 @@ function growth() {
     const last = pts.at(-1);
     return `<section class="card grow"><h2>${title}</h2><p class="big">${num(last.value, 2)} ${unit}</p><small>${dateShort(last.date)}</small>${pts.length > 1 ? trend(pts, unit) : ""}</section>`;
   }).join("");
-  return (cards || `<section class="card">${blank("ruler", "Belum ada ukuran", "Catat berat atau panjang lewat Telegram dengan <code>/tumbuh</code>.")}</section>`) +
-    '<p class="hint">Angka apa adanya, tanpa penilaian persentil. Bandingkan dengan grafik Buku KIA bersama bidan atau dokter.</p>';
+  const add = `<button class="btn main wide" data-act="open-measure">${icon("plus")}Tambah ukuran</button>`;
+  const rows = [...g.measurements].reverse().map((m) => `<button class="row t-diaper" data-act="open-measure" data-id="${m.id}"><span class="dot">${icon("ruler")}</span><span class="row-main"><b>${[m.weight_g && `${num(m.weight_g / 1000, 2)} kg`, m.length_cm && `${num(m.length_cm)} cm`, m.head_cm && `kepala ${num(m.head_cm)} cm`].filter(Boolean).join(" · ")}</b><small>${m.at_birth ? "Saat lahir" : `dicatat ${esc(m.by)}`}</small></span><span class="row-side"><small>${dateShort(m.date)}</small></span></button>`).join("");
+  return (cards ? add + cards : `<section class="card">${blank("ruler", "Belum ada ukuran", "Catat berat, panjang, atau lingkar kepala setelah menimbang.", add)}</section>`) + (rows ? `<section class="card list"><h2>Semua ukuran</h2>${rows}</section>` : "") +
+    '<p class="hint">Angka apa adanya, tanpa penilaian. Bandingkan dengan grafik Buku KIA bersama bidan atau dokter.</p>';
 }
 
 function visits() {
   const g = S.growth;
   if (!g) return needSignal();
-  if (!g.appointments.length) return `<section class="card">${blank("calendar", "Belum ada jadwal kontrol", "Tambahkan lewat Telegram dengan <code>/kontrol</code>.")}</section>`;
-  return `<section class="card list">${g.appointments.map((a) => `<div class="row t-temp"><span class="dot">${icon("calendar")}</span>
-    <span class="row-main"><b>${esc(a.title)}</b><small>${esc([a.location, a.status === "postponed" ? "ditunda" : ""].filter(Boolean).join(" · ")) || "Lokasi belum diisi"}</small></span>
-    <span class="row-side"><b>${dayName(a.date, g.today)}</b><small>${esc(a.time || (a.date < g.today ? "sudah lewat" : ""))}</small></span></div>`).join("")}</section>`;
+  const add = `<button class="btn main wide" data-act="open-visit">${icon("plus")}Tambah jadwal</button>`;
+  if (!g.appointments.length) return `<section class="card">${blank("calendar", "Belum ada jadwal kontrol", "Posyandu, imunisasi, atau kontrol ke bidan dan dokter.", add)}</section>`;
+  const row = (a) => `<button class="row t-temp" data-act="visit" data-id="${a.id}"><span class="dot">${icon(a.status === "completed" ? "check" : "calendar")}</span>
+    <span class="row-main"><b>${esc(a.title)}</b><small>${esc([a.location, a.notes].filter(Boolean).join(" · ")) || "Ketuk untuk melengkapi"}</small></span>
+    <span class="row-side"><b>${dayName(a.date, g.today)}</b><small>${esc(a.time || "")}</small></span></button>`;
+  const open = g.appointments.filter((a) => a.status !== "completed");
+  const list = (title, items) => (items.length ? `<section class="card list"><h2>${title}</h2>${items.map(row).join("")}</section>` : "");
+  return add + list("Akan datang", open.filter((a) => a.date >= g.today)) + list("Sudah lewat, belum ditandai", open.filter((a) => a.date < g.today)) + list("Selesai", g.appointments.filter((a) => a.status === "completed").reverse());
 }
 
 // --- Lainnya ---
@@ -222,13 +244,13 @@ export function more(theme) {
   const act = (name, ic, title, text) => `<button class="row" data-act="${name}"><span class="dot">${icon(ic)}</span><span class="row-main"><b>${title}</b><small>${text}</small></span>${icon("right")}</button>`;
   const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
   return `<main><header class="page"><h1>Lainnya</h1></header>${connection()}
-    <section class="card list">${act("who", "user", S.me ? esc(S.me.name) : "Pilih nama", "Pencatat di HP ini")}</section>
+    <section class="card list">${act("who", "user", S.me ? esc(S.me.name) : "Pilih nama", "Pencatat di HP ini")}${link("#/family", "health", "Keluarga", "Profil bayi, kontak darurat, pengasuh")}</section>
     <section class="card list">${link("#/danger", "alert", "Tanda bahaya", "Kapan harus ke IGD, bisa dibuka tanpa sinyal")}</section>
     <section class="card list">${link("#/photos", "photo", "Album", "Foto dan video asli di Google Drive")}${link("#/ask", "chat", "Asisten", "Tanya, catat lewat cerita, baca foto")}
       ${link("#/summary", "note", "Ringkasan untuk dokter", "7 hari terakhir, siap cetak")}${act("export", "file", "Unduh data", "30 hari terakhir, format CSV")}</section>
     <section class="card"><h2>Tampilan</h2><div class="chips">${THEMES.map(([k, label]) => `<button class="chip" aria-pressed="${k === theme}" data-act="theme" data-value="${k}">${label}</button>`).join("")}</div></section>
     ${standalone ? "" : `<section class="card"><h2>Pasang di layar utama</h2>${S.install ? `<button class="btn main" data-act="install">${icon("phone")}Pasang aplikasi</button>` : "<p>iPhone: buka di Safari, ketuk Bagikan, lalu <b>Tambah ke Layar Utama</b>. Android: menu browser, lalu <b>Instal aplikasi</b>.</p>"}</section>`}
-    <section class="card list">${act("logout", "phone", "Keluar dari HP ini", "Data di HP ini dihapus")}${act("revoke", "alert", "Keluarkan semua HP", "Bila ada HP yang hilang")}</section>
+    <section class="card list">${act("open-pin", "key", "Ganti PIN", "Perlu PIN lama")}${act("logout", "phone", "Keluar dari HP ini", "Data di HP ini dihapus")}${act("revoke", "alert", "Keluarkan semua HP", "Bila ada HP yang hilang")}</section>
     ${persistent ? "" : '<p class="hint">Browser ini tidak mengizinkan penyimpanan. Catatan tanpa sinyal akan hilang bila aplikasi ditutup.</p>'}</main>`;
 }
 
@@ -237,6 +259,29 @@ const back = (title, to = "more") => `<header class="page back"><a class="round"
 export function summary() {
   const text = S.summary;
   return `<main class="print">${back("Ringkasan untuk dokter")}${connection()}${text ? `<section class="card pre">${esc(text)}</section><div class="btns"><button class="btn main" data-act="print">Cetak</button>${navigator.share ? '<button class="btn" data-act="share">Bagikan</button>' : ""}</div>` : needSignal()}</main>`;
+}
+
+export function family() {
+  const f = S.family;
+  const head = `${back("Keluarga")}${connection()}`;
+  if (!f) return `<main>${head}${S.online ? loading(4) : blank("cloud", "Menunggu sinyal", "Data keluarga hanya bisa diubah saat tersambung.")}</main>`;
+  const b = f.baby;
+  const facts = [
+    ["Lahir", b.birth_date ? `${dateLong(b.birth_date)} ${b.birth_date.slice(0, 4)}${b.birth_time ? `, ${b.birth_time}` : ""}` : "Belum diisi"], ["Jenis kelamin", { F: "Perempuan", M: "Laki-laki" }[b.sex] || "Belum diisi"],
+    ["Saat lahir", [b.weight_g && `${num(b.weight_g / 1000, 2)} kg`, b.length_cm && `${num(b.length_cm)} cm`].filter(Boolean).join(", ") || "Belum diisi"], ...(b.preterm ? [["Prematur", b.weeks ? `${b.weeks} minggu` : "Ya"]] : []),
+  ];
+  const person = (c) => `<button class="row" data-act="open-person" data-id="${c.id}" ${f.is_owner || c.id === S.me?.id ? "" : "disabled"}><span class="dot">${icon("user")}</span><span class="row-main"><b>${esc(c.name)}${c.id === S.me?.id ? " (Anda)" : ""}</b><small>${[c.owner ? "Pemilik" : "", c.active ? "" : "Tidak aktif", c.telegram ? "Aplikasi dan Telegram" : "Aplikasi saja"].filter(Boolean).join(" · ")}</small></span>${f.is_owner || c.id === S.me?.id ? icon("edit") : ""}</button>`;
+  return `<main>${head}<section class="card"><h2>${esc(b.name)}</h2><dl class="facts-list">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl><button class="btn wide" data-act="open-baby">${icon("edit")}Ubah profil bayi</button></section>
+    <section class="card"><h2>Kontak darurat</h2>${f.contacts ? `<p class="pre">${esc(f.contacts)}</p>` : "<p>Belum diisi. Tulis nomor IGD terdekat dan bidan, supaya tampil di setiap kartu bahaya.</p>"}<button class="btn wide ${f.contacts ? "" : "main"}" data-act="open-contacts">${icon("edit")}${f.contacts ? "Ubah kontak" : "Isi kontak"}</button></section>
+    <section class="card list"><h2>Pengasuh</h2>${f.caregivers.map(person).join("")}</section>
+    ${f.is_owner ? `<button class="btn main wide" data-act="open-person">${icon("plus")}Tambah pengasuh</button>` : '<p class="hint">Hanya pemilik yang bisa menambah atau menonaktifkan pengasuh.</p>'}</main>`;
+}
+
+export function medlog() {
+  const h = S.medlog;
+  if (!h?.med) return `<main>${back("Riwayat minum", "health")}${connection()}${needSignal()}</main>`;
+  return `<main>${back("Riwayat minum", "health")}${connection()}<section class="card"><span class="who ${h.med.recipient_type === "baby" ? "baby" : ""}">${esc(h.med.recipient)}</span><h2>${esc(h.med.name)}</h2><p class="facts">${esc([h.med.dose, h.med.strength].filter(Boolean).join(" · "))}</p></section>
+    ${h.events.length ? `<section class="card list">${h.events.map((e) => `<button class="row t-med" data-act="event" data-id="${e.id}"><span class="dot">${icon("check")}</span><span class="row-main"><b>${doseLabel(e)}</b><small>dicatat ${esc(e.by)}</small></span>${icon("edit")}</button>`).join("")}</section>` : `<section class="card">${blank("med", "Belum pernah dicatat", "Tekan Sudah diminum di halaman Obat.")}</section>`}</main>`;
 }
 
 /** Teks tersimpan di HP, jadi halaman ini tetap ada tanpa sinyal. */

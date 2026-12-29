@@ -7,10 +7,10 @@ import { browserStore, createUploads, typeOf } from "./uploads.js";
 export const S = {
   phase: "boot", // boot | login | who | ready | away (dibuka tanpa sinyal)
   online: true,
-  me: null, caregivers: [], bodyNote: "", birth: null, contacts: "", tz: "Asia/Jakarta", skew: 0,
+  me: null, caregivers: [], bodyNote: "", setup: false, birth: null, contacts: "", tz: "Asia/Jakarta", skew: 0,
   home: null, homeAt: 0,
   logTab: "day", date: null, days: {}, history: null,
-  healthTab: "med", meds: null, growth: null,
+  healthTab: "med", meds: null, growth: null, medlog: null, family: null,
   album: null, albumQuery: "", recap: null, summary: "", chat: [], asking: false,
   error: "", install: null, update: null,
 };
@@ -90,6 +90,6 @@ export function forgetEverything() {
     if (k?.startsWith("fams.") && k !== "fams.theme") storage.removeItem(k);
   }
   Object.assign(S, {
-    me: null, birth: null, contacts: "", caregivers: [], home: null, homeAt: 0, days: {}, history: null, meds: null, growth: null, album: null, albumQuery: "", recap: null, summary: "", chat: [],
+    me: null, birth: null, contacts: "", caregivers: [], home: null, homeAt: 0, days: {}, history: null, meds: null, growth: null, medlog: null, family: null, album: null, albumQuery: "", recap: null, summary: "", chat: [],
   });
 }

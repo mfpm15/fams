@@ -18,6 +18,8 @@
 - Asisten hanya menyiapkan draf. Tidak ada yang tersimpan sebelum tombol Simpan ditekan.
 - Unggahan (`public/js/uploads.js`) menyimpan berkas di IndexedDB sampai Drive menerimanya. Jalur langsung ke Google dicoba dulu, lalu lewat server.
 
+- **Versi 2 (branch `v2`):** penyiapan keluarga, pengasuh, PIN, obat, ukuran, kontrol, dan koreksi semua catatan dari aplikasi. Lembar isian ada di `public/js/forms.js`: satu tampilan dan satu pemeriksa isian per lembar.
+
 ## Belum diuji
 
 - Unggahan dari iPhone sungguhan ke Drive. Dari browser komputer sudah diuji ke Drive asli: JPEG, HEIC, video 20 MB, putus lalu lanjut, dan jalur lewat server.

@@ -1,6 +1,7 @@
 // Titik masuk: alur masuk, pengambilan data, dan semua ketukan.
 import { call, download, newId, post, setCsrf } from "./api.js";
 import { clock, shiftDay } from "./format.js";
+import * as fill from "./forms.js";
 import { T } from "./health-texts.js";
 import { icon } from "./icons.js";
 import * as sheet from "./sheets.js";
@@ -10,8 +11,8 @@ import { refreshClocks } from "./ui.js";
 import * as views from "./views.js";
 
 const $ = (id) => document.getElementById(id);
-const PAGES = ["home", "log", "health", "more", "photos", "ask", "summary", "recap", "danger"];
-const page = () => PAGES.find((p) => location.hash === `#/${p}`) || "home";
+const PAGES = ["home", "log", "health", "more", "photos", "ask", "summary", "recap", "danger", "family", "medlog"];
+const page = () => PAGES.find((p) => location.hash.split("?")[0] === `#/${p}`) || "home";
 const theme = () => storage.getItem("fams.theme") || "auto";
 
 // --- Gambar ---
@@ -126,7 +127,13 @@ async function loadPage() {
     if (!S.home) await loadHome();
     S.meds = await get("/api/meds");
   } else if (p === "health") S.growth = await get("/api/growth");
-  else if (p === "photos") S.album = await get(`/api/memories?q=${encodeURIComponent(S.albumQuery)}`);
+  else if (p === "family") S.family = await get("/api/settings");
+  else if (p === "medlog") {
+    const id = location.hash.split("?")[1];
+    if (S.medlog?.id !== id) S.medlog = { id };
+    if (!S.home) await loadHome();
+    S.medlog = { id, ...(await get(`/api/meds/${Number(id)}/history`)) };
+  } else if (p === "photos") S.album = await get(`/api/memories?q=${encodeURIComponent(S.albumQuery)}`);
   else if (p === "recap" && !S.recap?.dirty) S.recap = await get(`/api/recap?month=${S.recap?.month || S.home?.today.slice(0, 7) || ""}`);
   else if (p === "summary") S.summary = (await get("/api/summary")).text;
 }
@@ -156,15 +163,19 @@ async function refreshAgain() {
   repaint();
 }
 
-function acceptSession(s) {
+/** Data sesi yang juga dipakai tanpa sinyal; dibaca ulang setelah profil atau kontak diubah. */
+function takeSession(s) {
   setCsrf(s.csrf);
   syncClock(s.server_now);
-  Object.assign(S, { online: true, bodyNote: s.body_photo_note || "", birth: s.birth_date || null, contacts: s.emergency_contacts || "", me: s.me, caregivers: s.caregivers, tz: s.timezone, error: "" });
+  Object.assign(S, { setup: s.setup_needed === true, online: true, bodyNote: s.body_photo_note || "", birth: s.birth_date || null, contacts: s.emergency_contacts || "", me: s.me, caregivers: s.caregivers, tz: s.timezone, error: "" });
   writeJson("fams.me", s.me);
   writeJson("fams.tz", s.timezone);
   writeJson("fams.birth", S.birth);
   writeJson("fams.contacts", S.contacts);
-  S.phase = !s.me && s.caregivers.length ? "who" : "ready";
+}
+function acceptSession(s) {
+  takeSession(s);
+  S.phase = s.me ? "ready" : "who";
   forceRender();
   return refresh();
 }
@@ -268,7 +279,7 @@ async function changeEvent(id, rev, action, extra, message) {
   toast(message, action === "delete" ? { run: () => changeEvent(id, out.rev, "restore", {}, "Catatan dikembalikan") } : undefined);
 }
 
-const findEvent = (id) => [...(S.home?.recent || []), ...(S.days[S.date]?.events || [])].find((e) => e.id === Number(id));
+const findEvent = (id) => [...(S.medlog?.events || []), ...(S.days[S.date]?.events || []), ...(S.home?.recent || [])].find((e) => e.id === Number(id));
 const findMed = (id) => S.meds?.meds.find((m) => m.id === Number(id));
 
 function goDay(step) {
@@ -358,16 +369,92 @@ const actions = {
     if (event) sheet.open("event", { event });
   },
   "event-delete": () => changeEvent(sheet.F.event.id, sheet.F.event.rev, "delete", {}, "Catatan dihapus"),
-  "event-move": () => {
-    const e = sheet.F.event;
-    const text = document.getElementById("move").value;
-    // Jam baru berada di tanggal yang sama dengan catatan lama
-    const [h, m] = text.split(":").map(Number);
-    if (!text) return sheet.set({ error: "Isi jamnya dulu." });
-    const old = new Date(e.at * 1000).toLocaleTimeString("en-GB", { timeZone: S.tz, hour: "2-digit", minute: "2-digit" }).split(":").map(Number);
-    const at = e.at - (e.at % 60) + (h * 60 + m - old[0] * 60 - old[1]) * 60;
-    if (at > now()) return sheet.set({ clock: text, error: "Jam itu belum terjadi." });
-    return changeEvent(e.id, e.rev, "move", { occurred_at: at }, "Jam diperbarui");
+  "event-edit": () => sheet.open("edit", fill.editStart(sheet.F.event)),
+  "event-photo": async () => {
+    const { id } = sheet.F.event;
+    try {
+      const found = await get(`/api/memories?event=${id}`);
+      if (!found.items.length) return sheet.set({ error: "Foto ini tidak ada di Album." });
+      S.album ??= found;
+      return openMemory(found.items[0]);
+    } catch (e) {
+      return sheet.set({ error: trouble(e, { quiet: true }) });
+    }
+  },
+  "form-save": async () => {
+    const name = sheet.F.name;
+    if (name === "pin") return changePin();
+    let req;
+    try {
+      req = fill.requests[name]();
+    } catch (e) {
+      return sheet.set({ error: e.message });
+    }
+    const out = await command(req.path, req.body, (o) => o.message);
+    if (!out) return undefined;
+    if (["baby", "contacts", "caregiver"].includes(name)) await rereadSession();
+    // Koreksi yang mengenai tanda bahaya memunculkan peringatan yang sama seperti saat mencatat
+    if (out.alert) sheet.open("alert", { text: out.alert });
+    return undefined;
+  },
+  "open-baby": () => withFamily((f) => sheet.open("baby", fill.babyStart(f.baby))),
+  "open-contacts": () => withFamily((f) => sheet.open("contacts", { c_text: f.contacts })),
+  "open-person": (el) => withFamily((f) => {
+    const person = f.caregivers.find((c) => c.id === Number(el.dataset.id)) || null;
+    if (person && !person.active) return change(`/api/caregivers/${person.id}`, { active: true }).then(rereadSession);
+    return sheet.open("caregiver", { person, p_name: person?.name || "", p_tele: "" });
+  }),
+  "person-active": async () => {
+    const { person } = sheet.F;
+    const out = await command(`/api/caregivers/${person.id}`, { active: false });
+    if (!out) return;
+    await rereadSession();
+    toast(out.message, { run: () => change(`/api/caregivers/${person.id}`, { active: true }).then(rereadSession) });
+  },
+  "open-pin": () => sheet.open("pin", { pin_old: "", pin_new: "", pin_again: "" }),
+  "open-med": () => sheet.open("medform", fill.medStart()),
+  "open-medmenu": (el) => sheet.open("medmenu", { med: findMed(el.dataset.id) }),
+  "med-resume": (el) => {
+    const m = findMed(el.dataset.id);
+    return change(`/api/meds/${m.id}/edit`, { rev: m.rev, status: "active" });
+  },
+  "med-menu": async (el) => {
+    const { med } = sheet.F;
+    const op = el.dataset.op;
+    if (op === "edit") return sheet.open("medform", fill.medStart(med));
+    if (op === "history") {
+      sheet.close();
+      S.medlog = null;
+      location.hash = `#/medlog?${med.id}`;
+      return undefined;
+    }
+    const out = await command(`/api/meds/${med.id}/edit`, { rev: med.rev, status: op });
+    if (!out) return undefined;
+    await refreshing;
+    const back = med.ended ? "ended" : med.paused ? "paused" : "active";
+    return toast(out.message, { run: () => change(`/api/meds/${med.id}/edit`, { rev: findMed(med.id)?.rev, status: back }) });
+  },
+  "time-add": () => {
+    if (!sheet.F.new_time) return sheet.set({ error: "Pilih jamnya dulu." });
+    return sheet.set({ times: [...new Set([...sheet.F.times, sheet.F.new_time])].sort(), new_time: "", error: "" });
+  },
+  "time-drop": (el) => sheet.set({ times: sheet.F.times.filter((t) => t !== el.dataset.value) }),
+  "open-measure": (el) => sheet.open("measureform", fill.measureStart(S.growth?.measurements.find((m) => m.id === Number(el.dataset.id)))),
+  "measure-delete": async () => {
+    const { m } = sheet.F;
+    const out = await command(`/api/measurements/${m.id}/delete`, { rev: m.rev });
+    if (out) toast(out.message, { run: () => change(`/api/measurements/${m.id}/restore`, { rev: out.rev }) });
+  },
+  "open-visit": () => sheet.open("visitform", fill.visitStart()),
+  visit: (el) => sheet.open("visitmenu", { v: S.growth.appointments.find((a) => a.id === Number(el.dataset.id)) }),
+  "visit-menu": async (el) => {
+    const { v } = sheet.F;
+    const op = el.dataset.op;
+    if (op === "edit") return sheet.open("visitform", fill.visitStart(v));
+    const out = await command(`/api/visits/${v.id}/${op}`, { rev: v.rev });
+    if (!out) return undefined;
+    const back = v.status === "completed" ? "done" : "reopen";
+    return toast(out.message, op === "reopen" ? undefined : { run: () => change(`/api/visits/${v.id}/${back}`, { rev: out.rev }) });
   },
   "to-meds": () => (S.healthTab = "med"),
   med: (el) => {
@@ -392,11 +479,13 @@ const actions = {
   "log-tab": (el) => {
     S.logTab = el.dataset.value;
     repaint();
+    refreshing = null; // data tab lama yang masih dimuat tidak boleh menahan tab baru
     refresh();
   },
   "health-tab": (el) => {
     S.healthTab = el.dataset.value;
     repaint();
+    refreshing = null; // data tab lama yang masih dimuat tidak boleh menahan tab baru
     refresh();
   },
   "day-step": (el) => goDay(Number(el.dataset.step)),
@@ -405,6 +494,7 @@ const actions = {
     S.date = el.dataset.date;
     repaint();
     window.scrollTo(0, 0);
+    refreshing = null; // data tab lama yang masih dimuat tidak boleh menahan tab baru
     refresh();
   },
   "more-days": async () => {
@@ -426,7 +516,6 @@ const actions = {
     repaint();
   },
   who: () => {
-    if (!S.caregivers.length) return toast("Belum ada pengasuh terdaftar.");
     S.phase = "who";
     return forceRender();
   },
@@ -498,17 +587,16 @@ const actions = {
   "upload-drop": (el) => uploads.drop(el.dataset.id),
   memory: (el) => {
     const m = [...(S.album?.items || []), ...(S.album?.on_this_day || [])].find((x) => x.id === el.dataset.id);
-    if (!m) return;
-    sheet.open("memory", { memory: m, e_title: m.title, e_words: m.keywords, e_date: m.date });
-    if (!m.thumb) return;
-    // Gambar kecil tampil dulu, lalu diganti yang jelas begitu siap
-    const big = Object.assign(new Image(), { className: "shot big", alt: m.title || m.category_label });
-    big.onload = () => sheet.isOpen() && sheet.F.memory === m && $("sheet").querySelector(".shot-slot")?.replaceChildren(big);
-    big.src = `/api/memories/${m.id}/view`;
+    if (m) openMemory(m);
   },
   "memory-save": async () => {
-    const { memory, e_title, e_words, e_date } = sheet.F;
-    await command(`/api/memories/${memory.id}/edit`, { title: e_title, keywords: e_words, taken_on: e_date }, "Kenangan diperbarui");
+    const { memory, e_title, e_words, e_date, e_kind } = sheet.F;
+    await command(memory.old ? `/api/memories/old/${memory.event_id}/edit` : `/api/memories/${memory.id}/edit`, { title: e_title, keywords: e_words, taken_on: e_date, category: e_kind }, "Kenangan diperbarui");
+  },
+  "memory-remove": async () => {
+    const { memory } = sheet.F;
+    const out = await command(`/api/memories/event/${memory.event_id}/remove`, {});
+    if (out) toast(out.message, { run: () => change(`/api/memories/event/${memory.event_id}/restore`, {}) });
   },
   "album-more": async () => {
     const a = S.album;
@@ -564,6 +652,52 @@ const actions = {
   "ask-preset": (el) => askAssistant(el.textContent, el.dataset.value),
 };
 let lastConfirm = null;
+
+/** Perintah tanpa lembar, dengan pesan dari server. */
+const change = (path, body) => command(path, body, (out) => out.message);
+
+async function rereadSession() {
+  try {
+    takeSession(await call("/api/session"));
+  } catch (e) {
+    trouble(e, { quiet: true });
+  }
+  repaint();
+}
+
+/** Data keluarga selalu dibaca ulang sebelum diubah, supaya tidak menimpa perubahan pasangan. */
+async function withFamily(open) {
+  try {
+    S.family = await get("/api/settings");
+    return open(S.family);
+  } catch (e) {
+    return toast(trouble(e, { quiet: true }));
+  }
+}
+
+async function changePin() {
+  const { pin_old, pin_new, pin_again } = sheet.F;
+  if (pin_new !== pin_again) return sheet.set({ error: "PIN baru yang diulang tidak sama." });
+  sheet.set({ busy: true, error: "" });
+  try {
+    const s = await post("/api/pin", { old: pin_old, new: pin_new });
+    sheet.close();
+    await acceptSession(s);
+    return toast("PIN diganti. HP lain perlu masuk lagi.");
+  } catch (e) {
+    const text = e.code === "locked" ? `Terlalu banyak salah. Coba lagi ${Math.ceil(e.data.retry_after / 60)} menit lagi.` : e.network ? "Butuh sinyal untuk ini." : trouble(e, { quiet: true });
+    return sheet.isOpen() ? sheet.set({ busy: false, error: text }) : undefined;
+  }
+}
+
+function openMemory(m) {
+  sheet.open("memory", { memory: m, e_title: m.title, e_words: m.keywords, e_date: m.date, e_kind: m.category });
+  if (!m.thumb) return;
+  // Gambar kecil tampil dulu, lalu diganti yang jelas begitu siap
+  const big = Object.assign(new Image(), { className: "shot big", alt: m.title || m.category_label });
+  big.onload = () => sheet.isOpen() && sheet.F.memory === m && $("sheet").querySelector(".shot-slot")?.replaceChildren(big);
+  big.src = `/api/memories/${m.id}/view`;
+}
 
 async function askAssistant(text, preset) {
   if (S.asking) return;
@@ -669,6 +803,17 @@ const forms = {
       requestAnimationFrame(() => $("pin")?.focus());
     }
   },
+  first: async (form) => {
+    const button = form.querySelector("button");
+    button.disabled = true;
+    try {
+      const made = await post("/api/caregivers", { client_id: newId(), name: form.name.value.trim() });
+      await acceptSession(await post("/api/identity", { user_id: made.id }));
+    } catch (e) {
+      S.error = trouble(e, { quiet: true });
+      forceRender();
+    }
+  },
   search: (form) => {
     S.albumQuery = form.q.value.trim();
     S.album = null;
@@ -705,6 +850,7 @@ document.addEventListener("submit", (ev) => {
 $("sheet").addEventListener("input", (ev) => {
   const el = ev.target;
   if (el.name) sheet.F[el.name] = el.type === "checkbox" ? el.checked : el.value;
+  if ("redraw" in el.dataset) sheet.set({});
   if (el.dataset.tick) $("sheet").querySelector(`[name="ok_${el.dataset.tick}"]`).checked = sheet.F[`ok_${el.dataset.tick}`] = false; // isi berubah, cek ulang
 });
 document.addEventListener("change", (ev) => {

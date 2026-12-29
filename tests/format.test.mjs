@@ -45,3 +45,14 @@ test("kalimat kejadian tidak menebak data yang kosong", () => {
   assert.equal(d({ type: "sleep", subtype: "ended_unknown_end", minutes: null }), "jam selesai tidak diketahui");
   assert.equal(f.describe({ type: "care", subtype: "bath", title: "Mandi" }).title, "Mandi");
 });
+
+test("isian tanggal dan jam memakai zona waktu keluarga, bolak-balik sama", () => {
+  const ts = Date.parse("2026-12-29T07:05:00Z") / 1000;
+  assert.equal(f.toLocalInput(ts, "Asia/Jakarta"), "2026-12-29T14:05");
+  for (const tz of ["Asia/Jakarta", "Asia/Jayapura", "Asia/Kathmandu", "Europe/London"]) {
+    for (const t of [ts, ts + 86400 * 90, ts + 86400 * 200]) assert.equal(f.fromLocalInput(f.toLocalInput(t, tz), tz), t, tz);
+  }
+  assert.equal(f.fromLocalInput("2026-12-31T23:59", "Asia/Jakarta"), Date.parse("2026-12-31T16:59:00Z") / 1000);
+  assert.equal(f.fromLocalInput("", "Asia/Jakarta"), null);
+  assert.equal(f.fromLocalInput("2026-12-29", "Asia/Jakarta"), null);
+});

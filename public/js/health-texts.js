@@ -12,7 +12,7 @@ export const T = {
   },
   "temperatureSource": "Sumber batas suhu: NHS dan MTBS Kemenkes.",
   "callHelp": "Telepon 119 (ambulans), atau 112 bila aktif di daerah Anda. Bila tidak tersambung atau ambulans lama, langsung berangkat ke IGD terdekat.",
-  "noContacts": "Kontak darurat keluarga belum diisi. Isi nomor IGD terdekat dan bidan lewat Telegram: /pengaturan.",
+  "noContacts": "Kontak darurat keluarga belum diisi. Isi nomor IGD terdekat dan bidan di Lainnya, lalu Keluarga.",
   "bodyWatch": "Foto tidak bisa menggantikan pemeriksaan.\nKe IGD sekarang bila bayi sulit bernapas atau napasnya cepat, kebiruan atau pucat, kejang, lemas atau sulit dibangunkan, tidak mau menyusu, merintih atau menangis melengking terus, muntah hijau atau kuning kehijauan, muntah darah, punya bercak yang tidak pudar saat ditekan, tidak pipis 12 jam, atau bersuhu 38 °C ke atas (usia di bawah 3 bulan) atau di bawah 36 °C.\nHubungi dokter sekarang bila ada darah di BAB atau popok; bila tidak terhubung, ke IGD. Periksakan hari ini bila BAB pucat, tidak pipis 6 jam, kulit atau mata kuning, atau tali pusat merah, bernanah, atau berbau.",
   "skinYellow": "Kuning pada bayi tidak bisa dinilai dari foto. Kadarnya diukur dengan tes darah atau alat cahaya di kulit. Bila kulit atau mata bayi tampak kuning, periksakan ke bidan atau dokter hari ini. Ke IGD sekarang bila usianya belum 24 jam, kuningnya sampai telapak tangan atau kaki, atau bayi lemas, sulit dibangunkan, tidak mau menyusu, demam, atau dingin.",
   "unreadable": "Foto ini tidak bisa dibaca dengan yakin, dan itu bukan berarti tidak ada masalah. Bila Anda khawatir, hubungi bidan atau dokter dan tunjukkan fotonya langsung. Jangan menunggu foto ulang bila ada tanda bahaya.",

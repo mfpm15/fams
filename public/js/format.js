@@ -104,6 +104,21 @@ export function lastTimeAt(text, now, tz) {
   return back === 0 ? now : now - (now % 60) - back * 60;
 }
 
+/** Waktu untuk <input type="datetime-local">, menurut zona waktu keluarga: 2026-12-29T14:05. */
+export function toLocalInput(ts, tz) {
+  const p = parts(ts, tz, { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
+}
+
+/** Kebalikan toLocalInput; null bila isiannya belum lengkap. */
+export function fromLocalInput(text, tz) {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(text || "")) return null;
+  const wall = Date.parse(`${text.slice(0, 16)}:00Z`) / 1000;
+  let ts = wall;
+  for (let i = 0; i < 2; i += 1) ts -= Date.parse(`${toLocalInput(ts, tz)}:00Z`) / 1000 - wall;
+  return ts;
+}
+
 export const SIDES = { left: "kiri", right: "kanan", both: "kiri & kanan" };
 const MILK = { ASIP: "ASIP", Formula: "Formula", Campuran: "Campuran", Unknown: "jenis tidak tahu" };
 
