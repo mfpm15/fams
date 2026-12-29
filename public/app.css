@@ -67,7 +67,8 @@ h2 { font-size: 1.0625rem; }
 h3 { font-size: .9375rem; margin: 1.25rem 0 .5rem; }
 p { text-wrap: pretty; }
 h1, h2, p, dt, dd, li { overflow-wrap: anywhere; }
-.facts-list div > * { min-width: 0; }
+.facts-list dt { min-width: 0; }
+.facts-list dd { max-width: 65%; flex: none; }
 small { font-size: .875rem; color: var(--muted); font-weight: 650; }
 code { font-family: ui-monospace, monospace; font-size: .85em; background: var(--press); border-radius: 6px; padding: .1em .35em; overflow-wrap: anywhere; }
 .ic { width: 1.5rem; height: 1.5rem; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -300,6 +301,7 @@ ul.plain { padding-left: 1.125rem; display: grid; gap: .375rem; overflow-wrap: a
 .tag.over { display: inline-flex; align-items: center; gap: .25rem; background: var(--danger); color: var(--card); }
 .tag.over .ic { width: 1rem; height: 1rem; }
 .box.past .dot { background: none; box-shadow: inset 0 0 0 2px var(--danger); color: var(--danger); }
+.condition { font-weight: 700; }
 .from { display: block; font-weight: 700; }
 .part { padding: .5rem .25rem 0; }
 .card > .btn.wide { margin-top: .625rem; }

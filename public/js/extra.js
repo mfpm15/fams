@@ -30,12 +30,15 @@ async function giveFile(file) {
 
 
 /** Botol sudah tersimpan; stoknya baru berkurang setelah pengguna memilih dan memastikan wadahnya. */
+/** Yang sudah keluar dari wadah tidak kembali sendiri; di sini pengguna bisa mengatakan salah tulis. */
+export const tellOver = (gap, { gone = false, after } = {}) => sheet.open("stockover", { gap, gone, after });
+
 export async function askStock(id, after, keep = []) {
   try {
     const s = await get(`/api/stock?event=${id}`);
     if (sheet.isOpen()) return;
     if (!s.need || !s.items.length) return after ? undefined : toast(s.need ? "Stok kosong." : "Catatan botolnya sudah dihapus.");
-    sheet.open("stockuse", { event: id, items: s.items, note: s.note, need: s.need, at: s.drunk_at, past: 0, drunk: [], picked: s.items.filter((i) => i.taken || keep.includes(i.id)).map((i) => i.id), after });
+    sheet.open("stockuse", { event: id, items: s.items, texts: { leftover: s.leftover, drunk: s.drunk }, need: s.need, bottle: s.bottle, at: s.drunk_at, past: 0, drunk: [], picked: s.items.filter((i) => i.taken || keep.includes(i.id)).map((i) => i.id), after });
     return undefined;
   } catch (e) {
     toast(e.network ? "Botol tersimpan. Stok belum berkurang, butuh sinyal." : trouble(e, { quiet: true }));
@@ -323,6 +326,7 @@ Object.assign(actions, {
     // Koreksi yang mengenai tanda bahaya memunculkan peringatan yang sama seperti saat mencatat
     if (out.alert) sheet.open("alert", { text: out.alert });
     else if (out.ask_stock) askStock(out.event_id);
+    else if (out.stock_over) tellOver(out.stock_over);
     return undefined;
   },
   "open-baby": () => withFamily((f) => sheet.open("baby", fill.babyStart(f.baby))),
@@ -490,8 +494,11 @@ Object.assign(actions, {
   "chat-undo": async (el) => {
     el.disabled = true;
     try {
-      await chat.change(el.dataset.id, "undo");
-      toast("Diurungkan");
+      const m = await chat.change(el.dataset.id, "undo");
+      if (m.stock_over) {
+        sheet.close();
+        tellOver(m.stock_over, { gone: true, after: () => toast("Diurungkan") });
+      } else toast("Diurungkan");
     } catch (e) {
       toast(trouble(e, { quiet: true }));
     }
@@ -549,6 +556,7 @@ Object.assign(actions, {
     sheet.close();
     after?.();
   },
+  "stock-back": () => change("/api/stock/back", { events: sheet.F.gap?.events || [sheet.F.event] }),
   "past-back": () => sheet.set({ past: 0, error: "" }),
   "past-drunk": () => {
     const { past, drunk } = sheet.F;

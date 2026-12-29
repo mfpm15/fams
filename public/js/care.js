@@ -66,6 +66,9 @@ export function picks() {
   });
 }
 
+/** Kalimat CONAN; "Tanda bahaya" di dalamnya membuka halamannya. */
+const drunkText = (text) => `<p class="med-state late">${esc(text).replace("Tanda bahaya", '<a class="link" href="#/danger">Tanda bahaya</a>')}</p>`;
+
 const freezerPick = (chosen) => Object.entries(S.stock.limits.freezers).map(([k, l]) => `<button class="btn wide left" data-act="freezer" data-value="${k}" ${chosen ? `aria-pressed="${k === chosen}"` : ""}>${l}</button>`).join("");
 const amount = (r) => {
   const n = r.own ?? r.usual;
@@ -85,10 +88,10 @@ export function stockPage(head) {
   const past = s.items.filter((i) => isOver(i)).length;
   const list = s.items.length
     ? `<section class="card sum t-pump"><p class="big">${num(total)} ml</p><p>${s.items.length} wadah, diurutkan dari yang paling lama diperah${past ? `. <b class="over">${past} lewat batas</b>` : ""}</p></section>${asks}${small}
-      <section class="card list">${s.items.map((i, n) => box(i, n === 0 && s.items.length > 1, "stock-item")).join("")}</section>${add}`
+      <section class="card list">${s.items.map((i, n) => box(i, n === 0 && s.items.length > 1, "stock-item")).join("")}</section><p class="notice quiet">${icon("bottle")}<span>${esc(s.leftover)}</span></p>${add}`
     : `<section class="card">${blank("pump", "Stok kosong", "Saat mencatat pompa, pilih tempat menyimpannya. Atau tambahkan wadah yang sudah ada.", add)}</section>${asks}${small}`;
   return `<main>${head}${list}
-    <section class="card"><h2>Batas simpan</h2><dl class="facts-list">${limits.rules.map((r) => `<div><dt>${esc(r.name)}${r.own != null ? '<small class="from">dari bidan atau dokter</small>' : ""}</dt><dd>${amount(r)}</dd></div>`).join("")}</dl>
+    <section class="card"><h2>Batas simpan</h2><dl class="facts-list">${limits.rules.map((r) => `<div><dt>${esc(r.name)}${r.own != null ? '<small class="from">dari bidan atau dokter</small>' : ""}</dt><dd>${amount(r)}</dd></div>`).join("")}</dl><p class="condition">${esc(s.condition)}</p>
       ${own ? `<p class="hint in">Angka sendiri dari ${esc(limits.by)}, ${dateShort(limits.on)}.</p>` : ""}<button class="btn wide" data-act="open-limits">${icon("edit")}${own ? "Ubah angkanya" : "Isi angka dari bidan"}</button>
       <details class="sources" data-keep="batas"><summary>Dasar batas simpan</summary><p>${esc(s.note)}</p><ul>${s.sources.map((x) => `<li><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.name)}</a></li>`).join("")}</ul></details></section></main>`;
 }
@@ -234,18 +237,27 @@ register({
     const chosen = picks();
     const total = chosen.reduce((n, p) => n + p.ml, 0);
     const had = F.items.some((i) => i.taken);
-    const back = !total && had;
+    const over = Math.round((F.items.reduce((n, i) => n + i.taken, 0) - F.bottle) * 10) / 10;
     const bad = F.items.find((i) => i.id === F.past);
     if (bad) {
       return `${title("Wadah ini lewat batas", "alert", "danger")}<p><b>${num(bad.left)} ml</b>, diperah ${pumped(bad)}, umur ${span(bad.at, now())}, di ${PLACE[bad.place].toLowerCase()}.</p>
         <p class="med-state late"><b>Lewat batas sejak ${until(bad.use_by)}</b>Dihitung ${esc(bad.why)}. Jangan diberikan ke bayi.</p>${problem()}
         <button class="btn main wide" data-act="past-discard">${icon("trash")}Catat dibuang</button><button class="btn wide" data-act="past-back">Pilih wadah lain</button>
-        <button class="btn wide" data-act="past-drunk">Sudah telanjur diminum</button><p class="hint">Bila sudah telanjur diminum dan Anda khawatir, hubungi bidan atau dokter.</p>`;
+        <button class="btn wide" data-act="past-drunk">Sudah telanjur diminum</button>${drunkText(F.texts.drunk)}`;
     }
-    return `${title("Ambil dari stok", "bottle")}<p>Botol ${num(F.need)} ml sudah tersimpan. Wadah mana yang dipakai? Cek tanggal dan umurnya dulu.</p>
+    return `${title("Ambil dari stok", "bottle")}<p>Botol ${num(F.bottle)} ml sudah tersimpan. Wadah mana yang dipakai? Cek tanggal dan umurnya dulu.</p>
+      ${F.drunk.length ? drunkText(F.texts.drunk) : ""}<p class="hint under">${esc(F.texts.leftover)}</p>
       <div class="boxes">${F.items.map((i, n) => box(i, n === 0 && F.items.length > 1, "stock-pick", `aria-pressed="${F.picked.includes(i.id)}"`, F.at)).join("")}</div>
+      ${over > 0.05 ? `<p class="med-state"><b>Dari wadah tercatat ${num(F.bottle + over)} ml</b>${num(over)} ml lebih banyak daripada isi botolnya.</p><button class="btn wide" data-act="stock-back">Salah tulis, kembalikan ${num(over)} ml ke stok</button>` : ""}
       <div class="end-bar">${chosen.map(({ i, ml }) => `<p><b>${num(ml)} ml</b> dari wadah yang diperah ${pumped(i)}, umur ${span(i.at, now())}, di ${PLACE[i.place].toLowerCase()}.</p>`).join("")}
-      ${total || back ? saveBtn(total ? `Ya, ambil ${num(total)} ml` : "Kembalikan ke stok", "stock-use-go") : problem()}<button class="btn wide" data-act="stock-use-no">${had ? "Tutup" : "Tidak dari stok"}</button></div>`;
+      ${total || had ? saveBtn(total ? `Ya, ambil ${num(total)} ml` : "Salah tulis, kembalikan semua ke stok", "stock-use-go") : problem()}<button class="btn wide" data-act="stock-use-no">${had ? "Tutup" : "Tidak dari stok"}</button></div>`;
+  },
+  /** Botol dikoreksi turun atau dihapus. Menutup lembar ini berarti stok tetap. */
+  stockover: () => {
+    const { taken, over } = F.gap;
+    return `${title("Stok tidak berubah", "bottle")}<p>${F.gone ? `Catatan botolnya dihapus, tetapi ${num(taken)} ml yang sudah diambil dari wadah tetap dihitung terpakai.` : `Dari wadah tercatat ${num(taken)} ml, ${num(over)} ml lebih banyak daripada isi botolnya sekarang. Selisihnya tetap dihitung terpakai.`}</p>
+      ${problem()}<button class="btn main wide" data-act="stock-use-no">Biarkan</button><button class="btn wide" data-act="stock-back">Salah tulis, kembalikan ${num(over)} ml ke stok</button>
+      <p class="hint">Kembalikan hanya bila ASI itu memang tidak pernah keluar dari wadah. Sisa minum di botol jangan dikembalikan.</p>`;
   },
   vaccine: () => {
     const d = F.dose;

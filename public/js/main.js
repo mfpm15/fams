@@ -409,7 +409,9 @@ export const F = () => (sheet.isOpen() ? sheet.F : {});
 export async function changeEvent(id, rev, action, extra, message) {
   const out = await command(`/api/events/${id}/${action}`, { rev, ...extra });
   if (!out) return;
-  toast(message, action === "delete" ? { label: "Kembalikan", run: () => changeEvent(id, out.rev, "restore", {}, "Catatan dikembalikan") } : undefined);
+  const said = () => toast(message, action === "delete" ? { label: "Kembalikan", run: () => changeEvent(id, out.rev, "restore", {}, "Catatan dikembalikan") } : undefined);
+  said();
+  if (out.stock_over) more().then((m) => m.tellOver(out.stock_over, { gone: true, after: said })).catch(() => {});
 }
 
 /** Perintah tanpa lembar, dengan pesan dari server. */
