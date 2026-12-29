@@ -119,6 +119,30 @@ export function fromLocalInput(text, tz) {
   return ts;
 }
 
+/**
+ * Berat yang ditulis orang: "2,4 kg", "2,4", "2.4", "2400", "2.400 g". Tanpa satuan, angka sampai 30 berarti kg.
+ * null = kosong, NaN = tidak terbaca.
+ */
+export function weightGrams(text) {
+  const s = String(text ?? "").trim().toLowerCase();
+  if (!s) return null;
+  const m = /^(\d{1,5})(?:([.,])(\d{1,3}))?\s*(kg|kilo(?:gram)?|g|gr|gram)?$/.exec(s);
+  if (!m) return NaN;
+  const [, whole, , rest = "", unit = ""] = m;
+  const n = Number(rest ? `${whole}.${rest}` : whole);
+  // "2.400 g" dan "4.120" dengan tiga angka di belakang pemisah: ribuan gram, nilainya sama dengan membacanya sebagai kg
+  const kg = unit.startsWith("k") || (!unit && n <= 30) || (unit && rest.length === 3);
+  return Math.round(kg ? n * 1000 : n);
+}
+
+/** Tafsir yang ditunjukkan sebelum disimpan. */
+export function weightHint(text) {
+  const g = weightGrams(text);
+  if (g === null) return "";
+  if (Number.isNaN(g)) return "Belum terbaca. Contoh: 2,4 kg atau 2400 gram.";
+  return `Terbaca ${num(g / 1000, 3)} kg (${num(g)} gram)`;
+}
+
 export const SIDES = { left: "kiri", right: "kanan", both: "kiri & kanan" };
 const MILK = { ASIP: "ASIP", Formula: "Formula", Campuran: "Campuran", Unknown: "jenis tidak tahu" };
 

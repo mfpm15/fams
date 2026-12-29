@@ -2,7 +2,7 @@
 // fungsi yang memeriksa isian lalu mengembalikan permintaan untuk server.
 import { clock, dateShort, describe, fromLocalInput, num, toLocalInput, whenLabel } from "./format.js";
 import { icon } from "./icons.js";
-import { chips, F, field, problem, register, saveBtn, title } from "./sheets.js";
+import { chips, F, field, grams, problem, register, saveBtn, sure, title, weightField, wrong } from "./sheets.js";
 import { now, S } from "./state.js";
 import { esc } from "./ui.js";
 
@@ -12,22 +12,18 @@ const area = (name, label, rows, max, hint = "") =>
 const tick = (name, label) => `<label class="check"><input type="checkbox" name="${name}" ${F[name] ? "checked" : ""} data-redraw><span>${label}</span></label>`;
 const today = () => toLocalInput(now(), S.tz).slice(0, 10);
 const text = (v) => String(v ?? "").trim();
-const whole = (v, name) => {
+const whole = (v, name, at) => {
   if (text(v) === "") return null;
-  if (!/^\d{1,4}$/.test(text(v))) throw new Error(`${name} diisi angka bulat.`);
+  if (!/^\d{1,4}$/.test(text(v))) throw wrong(at, `${name} diisi angka bulat.`);
   return Number(text(v));
 };
-const decimal = (v, name) => {
+const decimal = (v, name, at) => {
   if (text(v) === "") return null;
-  if (!/^\d{1,4}([.,]\d{1,2})?$/.test(text(v))) throw new Error(`${name} diisi angka, contoh 45,5.`);
-  return Number(text(v).replace(",", "."));
+  const n = /^(\d{1,4}(?:[.,]\d{1,2})?)\s*(?:cm|ml|°?\s*c)?$/i.exec(text(v));
+  if (!n) throw wrong(at, `${name} diisi angka, contoh 45,5.`);
+  return Number(n[1].replace(",", "."));
 };
 
-/** "4,8" jelas maksudnya 4,8 kg; angka di atas 30 dianggap gram. */
-const grams = (v) => {
-  const n = Number(text(v).replace(",", "."));
-  return text(v) && n > 0 && n <= 30 ? String(Math.round(n * 1000)) : text(v);
-};
 
 export const WHO_FOR = [["baby", "Bayi"], ["mother", "Ibu"], ["father", "Ayah"], ["other", "Lainnya"]];
 const MODES = [["fixed_times", "Jam tetap"], ["interval", "Tiap beberapa jam"], ["prn", "Bila perlu"], ["journal_only", "Catat saja"]];
@@ -40,7 +36,7 @@ const SITES = [["ketiak", "Ketiak"], ["telinga", "Telinga"], ["dahi", "Dahi"], [
 
 export const babyStart = (b) => ({
   rev: b.rev, name_: b.birth_date ? b.name : b.name === "Bayi" ? "" : b.name, birth_date: b.birth_date || "", birth_time: b.birth_time || "", sex: b.sex,
-  weight_g: b.weight_g ?? "", length_cm: b.length_cm != null ? num(b.length_cm) : "", preterm: b.preterm, weeks: b.weeks ?? "",
+  weight_g: b.weight_g ? num(b.weight_g / 1000, 3) : "", length_cm: b.length_cm != null ? num(b.length_cm) : "", preterm: b.preterm, weeks: b.weeks ?? "",
 });
 export const medStart = (m) =>
   m
@@ -49,7 +45,7 @@ export const medStart = (m) =>
       meal: m.meal, note: m.note, mode: m.mode, times: [...m.times], every_hours: m.interval_minutes ? num(m.interval_minutes / 60) : "", frequency: m.frequency, new_time: "",
     }
     : { med: null, m_name: "", recipient: "", recipient_label: "", dose: "", strength: "", meal: "", note: "", mode: "", times: [], every_hours: "8", frequency: "", new_time: "" };
-export const measureStart = (m) => ({ m, d_date: m?.date || today(), d_weight: m?.weight_g ?? "", d_length: m?.length_cm != null ? num(m.length_cm) : "", d_head: m?.head_cm != null ? num(m.head_cm) : "" });
+export const measureStart = (m) => ({ m, d_date: m?.date || today(), d_weight: m?.weight_g ? num(m.weight_g / 1000, 3) : "", d_length: m?.length_cm != null ? num(m.length_cm) : "", d_head: m?.head_cm != null ? num(m.head_cm) : "" });
 export const visitStart = (v) => ({ v, category: v?.category || "", v_title: v?.title || "", v_date: v?.date || "", v_time: v?.time || "", v_place: v?.location || "", v_notes: v?.notes || "", remind: v ? v.remind : true });
 export const editStart = (e) => ({
   event: e, e_at: e.at ? toLocalInput(e.at, S.tz) : "", e_end: e.end_at ? toLocalInput(e.end_at, S.tz) : "", e_minutes: e.minutes ?? "", side: e.side === "unknown" ? "" : e.side || "",
@@ -64,8 +60,9 @@ register({
     ${field("name_", "Nama panggilan", 'maxlength="40" autocomplete="off"')}
     <div class="pair">${field("birth_date", "Tanggal lahir", `type="date" max="${today()}"`)}${field("birth_time", "Jam lahir (boleh kosong)", 'type="time"')}</div>
     <h3>Jenis kelamin</h3>${chips("sex", [["F", "Perempuan"], ["M", "Laki-laki"], ["unknown", "Belum diisi"]])}
-    <div class="pair">${field("weight_g", "Berat lahir (gram)", 'inputmode="decimal" placeholder="3150"')}${field("length_cm", "Panjang lahir (cm)", 'inputmode="decimal" placeholder="49,5"')}</div>
-    ${tick("preterm", "Lahir prematur (sebelum 37 minggu)")}${F.preterm ? field("weeks", "Usia kehamilan saat lahir (minggu)", 'inputmode="numeric" placeholder="35"') : ""}${save()}`,
+    <div class="pair">${weightField("weight_g", "Berat lahir", "3,15 kg")}${field("length_cm", "Panjang lahir (cm)", 'inputmode="decimal" placeholder="49,5"')}</div>
+    ${field("weeks", "Usia kehamilan saat lahir (minggu)", 'inputmode="numeric" placeholder="39" data-redraw')}
+    ${text(F.weeks) ? `<p class="hint under">${Number(F.weeks) < 37 ? "Dicatat sebagai prematur, karena lahir sebelum 37 minggu." : "Lahir cukup bulan."}</p>` : `<p class="hint under">Ada di Buku KIA atau surat lahir. Diperlukan sebelum grafik pertumbuhan WHO bisa tampil.</p>${tick("preterm", "Lahir prematur (sebelum 37 minggu)")}`}${save()}`,
 
   contacts: () => `${title("Kontak darurat", "phone", "danger")}<p>Tampil di setiap kartu bahaya, juga saat tidak ada sinyal.</p>
     ${area("c_text", "Nama dan nomor, satu per baris", 5, 400)}<p class="hint under">Contoh: IGD rumah sakit terdekat, bidan, dokter anak.</p>${save()}`,
@@ -105,7 +102,7 @@ register({
   },
 
   measureform: () => `${title(F.m ? "Ubah ukuran" : "Tambah ukuran", "ruler", "diaper")}${field("d_date", "Tanggal diukur", `type="date" max="${today()}"`)}
-    ${field("d_weight", "Berat (gram)", 'inputmode="decimal" placeholder="4250"')}
+    ${weightField("d_weight", "Berat", "4,25 kg")}
     <div class="pair">${field("d_length", "Panjang (cm)", 'inputmode="decimal" placeholder="54,5"')}${field("d_head", "Lingkar kepala (cm)", 'inputmode="decimal" placeholder="36,5"')}</div>
     <p class="hint under">Isi yang diukur saja.</p>${save()}${F.m ? `<button class="btn danger wide" data-act="measure-delete">${icon("trash")}Hapus ukuran ini</button>` : ""}`,
 
@@ -142,17 +139,19 @@ register({
 
 export const requests = {
   baby: () => {
-    if (!text(F.name_)) throw new Error("Isi nama bayi.");
-    if (!F.birth_date) throw new Error("Isi tanggal lahir.");
-    return { path: "/api/profile", body: { rev: F.rev, name: text(F.name_), birth_date: F.birth_date, birth_time: F.birth_time, sex: F.sex, weight_g: grams(F.weight_g), length_cm: text(F.length_cm), preterm: F.preterm, weeks: F.preterm ? text(F.weeks) : "" } };
+    if (!text(F.name_)) throw wrong("name_", "Isi nama bayi.");
+    if (!F.birth_date) throw wrong("birth_date", "Isi tanggal lahir.");
+    const weeks = text(F.weeks);
+    if (weeks && !(/^\d{2}$/.test(weeks) && weeks >= 22 && weeks <= 43)) throw wrong("weeks", "Isi minggu penuh, antara 22 dan 43.");
+    return { path: "/api/profile", body: { rev: F.rev, name: text(F.name_), birth_date: F.birth_date, birth_time: F.birth_time, sex: F.sex, weight_g: sure("weight_g", grams("weight_g", 400, 7000), 3000), length_cm: decimal(F.length_cm, "Panjang lahir", "length_cm"), preterm: weeks ? weeks < 37 : F.preterm, weeks } };
   },
   contacts: () => ({ path: "/api/contacts", body: { text: F.c_text } }),
   caregiver: () => {
-    if (!text(F.p_name)) throw new Error("Isi namanya.");
+    if (!text(F.p_name)) throw wrong("p_name", "Isi namanya.");
     return F.person ? { path: `/api/caregivers/${F.person.id}`, body: { name: text(F.p_name) } } : { path: "/api/caregivers", body: { name: text(F.p_name), telegram_id: text(F.p_tele) } };
   },
   medform: () => {
-    if (!text(F.m_name)) throw new Error("Isi nama obatnya.");
+    if (!text(F.m_name)) throw wrong("m_name", "Isi nama obatnya.");
     if (!F.recipient) throw new Error("Pilih obat ini untuk siapa.");
     if (!F.mode) throw new Error("Pilih aturan minumnya.");
     // Jam yang sudah diketik tetapi lupa ditambahkan tetap ikut
@@ -167,13 +166,13 @@ export const requests = {
     };
   },
   measureform: () => {
-    if (!F.d_date) throw new Error("Isi tanggal diukurnya.");
+    if (!F.d_date) throw wrong("d_date", "Isi tanggal diukurnya.");
     if (![F.d_weight, F.d_length, F.d_head].some(text)) throw new Error("Isi minimal satu ukuran.");
-    return { path: F.m ? `/api/measurements/${F.m.id}/edit` : "/api/measure", body: { rev: F.m?.rev, date: F.d_date, weight_g: grams(F.d_weight), length_cm: text(F.d_length), head_cm: text(F.d_head) } };
+    return { path: F.m ? `/api/measurements/${F.m.id}/edit` : "/api/measure", body: { rev: F.m?.rev, date: F.d_date, weight_g: sure("d_weight", grams("d_weight", 400, 30000), S.weight), length_cm: decimal(F.d_length, "Panjang", "d_length"), head_cm: decimal(F.d_head, "Lingkar kepala", "d_head") } };
   },
   visitform: () => {
     if (!F.category) throw new Error("Pilih jenis kunjungannya.");
-    if (!F.v_date) throw new Error("Isi tanggalnya.");
+    if (!F.v_date) throw wrong("v_date", "Isi tanggalnya.");
     return { path: F.v ? `/api/visits/${F.v.id}/edit` : "/api/visits", body: { rev: F.v?.rev, category: F.category, title: text(F.v_title), date: F.v_date, time: F.v_time, location: text(F.v_place), notes: text(F.v_notes), remind: F.remind } };
   },
   edit: () => {
@@ -192,12 +191,12 @@ export const requests = {
     put("at", "e_at", () => time(F.e_at, "waktunya"));
     put("end_at", "e_end", () => time(F.e_end, "waktu selesainya"));
     put("milk", "milk", () => F.milk);
-    put("ml", "e_ml", () => decimal(F.e_ml, "Jumlah ml"));
-    put("minutes", "e_minutes", () => whole(F.e_minutes, "Durasi"));
+    put("ml", "e_ml", () => decimal(F.e_ml, "Jumlah ml", "e_ml"));
+    put("minutes", "e_minutes", () => whole(F.e_minutes, "Durasi", "e_minutes"));
     for (const k of ["side", "wet", "stool", "rash", "concentrated", "site"]) put(k, k, () => F[k]);
     put("color", "color", () => F.color || null);
     put("temp", "e_temp", () => {
-      const t = decimal(F.e_temp, "Suhu");
+      const t = decimal(F.e_temp, "Suhu", "e_temp");
       if (t === null) throw new Error("Isi suhunya.");
       return t;
     });

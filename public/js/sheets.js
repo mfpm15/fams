@@ -1,5 +1,5 @@
 // Lembar bawah: semua tombol berada di jangkauan ibu jari, simpan selalu di paling bawah.
-import { clock, dateShort, describe, duration, hm, lastTimeAt, minuteOfDay, num, SIDES, whenLabel } from "./format.js";
+import { clock, dateShort, describe, duration, hm, lastTimeAt, minuteOfDay, num, SIDES, weightGrams, weightHint, whenLabel } from "./format.js";
 import { T } from "./health-texts.js";
 import { icon } from "./icons.js";
 import { S, now, readJson, writeJson } from "./state.js";
@@ -18,9 +18,13 @@ export function close() {
   if (el().open) el().close();
 }
 export function set(patch) {
+  if ("error" in patch && !("errorAt" in patch)) patch.errorAt = "";
   Object.assign(F, patch);
   draw();
+  if (F.errorAt) el().querySelector(`[name="${F.errorAt}"]`)?.focus();
 }
+/** Tampilkan galat isian di tempatnya. */
+export const showError = (e) => set({ error: e.message, errorAt: e.at || "", ...(e.confirm ? { confirmed: e.confirm } : {}) });
 export const isOpen = () => el().open;
 
 function draw() {
@@ -52,7 +56,7 @@ export const title = (text, name, key) => `<h2 id="sheet-title" class="t-${key |
 const chip = (field, value, label, on) =>
   `<button type="button" class="chip" data-act="pick" data-field="${field}" data-value="${value}" data-key="${field}-${value}" aria-pressed="${on}">${label}</button>`;
 export const chips = (field, options) => `<div class="chips">${options.map(([v, l]) => chip(field, v, l, String(F[field]) === String(v))).join("")}</div>`;
-export const problem = () => (F.error ? `<p class="error" role="alert">${esc(F.error)}</p>` : "");
+export const problem = () => (F.error && !F.errorAt ? `<p class="error" role="alert">${esc(F.error)}</p>` : "");
 export const saveBtn = (label = "Simpan", act = "save") => `${problem()}<button class="btn main wide" data-act="${act}" data-key="save" ${F.busy ? "disabled" : ""}>${F.busy ? "Menyimpan…" : label}</button>`;
 
 function when(label = "Kapan") {
@@ -232,7 +236,28 @@ export function startReading(result) {
 const measureFields = (f) => ({ v_weight: f.weight_g ?? "", v_length: f.length_cm ?? "", v_head: f.head_cm ?? "", v_date: f.date || "" });
 export const useRow = (i) => set({ ...measureFields(F.result.rows[i]), row: i, error: "" });
 
-export const field = (name, label, attrs = "") => `<label>${label}<input name="${name}" value="${esc(F[name] ?? "")}" ${attrs}></label>`;
+export const field = (name, label, attrs = "") => {
+  const bad = F.errorAt === name;
+  return `<label>${label}<input name="${name}" value="${esc(F[name] ?? "")}" ${attrs} ${bad ? `aria-invalid="true" aria-describedby="err-${name}"` : ""}>${bad ? `<span class="error at" id="err-${name}" role="alert">${esc(F.error)}</span>` : ""}</label>`;
+};
+/** Isian berat dengan tafsirnya langsung di bawahnya. */
+export const weightField = (name, label, placeholder) =>
+  `<div>${field(name, label, `inputmode="decimal" autocomplete="off" placeholder="${placeholder}" data-weight`)}<p class="hint under" data-weight-of="${name}" aria-live="polite">${weightHint(F[name])}</p></div>`;
+/** Galat yang tampil tepat di bawah isiannya. */
+export function wrong(name, message) {
+  return Object.assign(new Error(message), { at: name });
+}
+/** Angka yang jauh dari dugaan ditanyakan sekali lagi, bukan ditolak. */
+export function sure(name, grams, expected) {
+  if (F.confirmed === `${name}:${grams}` || !expected || (grams > expected * 0.6 && grams < expected * 1.7)) return grams;
+  throw Object.assign(new Error(`Berat ${num(grams / 1000, 3)} kg jauh dari ${num(expected / 1000, 2)} kg. Bila memang benar, ketuk Simpan sekali lagi.`), { at: name, confirm: `${name}:${grams}` });
+}
+export function grams(name, low, high) {
+  const g = weightGrams(F[name]);
+  if (Number.isNaN(g)) throw wrong(name, "Berat belum terbaca. Contoh: 2,4 kg atau 2400 gram.");
+  if (g !== null && (g < low || g > high)) throw wrong(name, `Berat ${num(g / 1000, 3)} kg di luar batas ${num(low / 1000, 1)} sampai ${num(high / 1000, 1)} kg. Periksa angkanya.`);
+  return g;
+}
 
 function readingForm(r) {
   const type = F.form?.type;
@@ -243,7 +268,7 @@ function readingForm(r) {
   if (type === "measure") {
     const rows = r.rows?.length > 1
       ? `<h3>Baris yang terbaca</h3><div class="chips">${r.rows.map((x, i) => `<button type="button" class="chip" data-act="kia-row" data-value="${i}" data-key="row-${i}" aria-pressed="${i === (F.row ?? r.rows.length - 1)}">${x.date ? dateShort(x.date) : `Baris ${i + 1}`}</button>`).join("")}</div>` : "";
-    return `${rows}${field("v_weight", "Berat (gram)", 'inputmode="numeric"')}<div class="pair">${field("v_length", "Panjang (cm)", 'inputmode="decimal"')}${field("v_head", "Lingkar kepala (cm)", 'inputmode="decimal"')}</div>${field("v_date", "Tanggal diukur (kosong = hari ini)", 'type="date"')}${saveBtn("Simpan ukuran", "save-reading")}`;
+    return `${rows}${weightField("v_weight", "Berat", "4,2 kg")}<div class="pair">${field("v_length", "Panjang (cm)", 'inputmode="decimal"')}${field("v_head", "Lingkar kepala (cm)", 'inputmode="decimal"')}</div>${field("v_date", "Tanggal diukur (kosong = hari ini)", 'type="date"')}${saveBtn("Simpan ukuran", "save-reading")}`;
   }
   if (type === "temperature") {
     F.temp ??= 36.7;
@@ -263,7 +288,7 @@ export function readingEntry() {
   if (type === "bottle") return { record: "bottle", data: { milk: F.milk, ml: F.ml, estimate: true } };
   if (type === "measure") {
     if (![F.v_weight, F.v_length, F.v_head].some((v) => String(v).trim())) throw new Error("Isi minimal satu ukuran.");
-    return { path: "/api/measure", data: { weight_g: F.v_weight, length_cm: F.v_length, head_cm: F.v_head, date: F.v_date, from_photo: true } };
+    return { path: "/api/measure", data: { weight_g: sure("v_weight", grams("v_weight", 400, 30000), S.weight), length_cm: F.v_length, head_cm: F.v_head, date: F.v_date, from_photo: true } };
   }
   if (type === "moment") {
     if (!F.m_title.trim()) throw new Error("Beri judul singkat dulu.");

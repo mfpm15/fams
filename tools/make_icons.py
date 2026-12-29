@@ -1,43 +1,31 @@
-"""Gambar ikon aplikasi (jendela malam dengan bulan). Butuh Pillow: python tools/make_icons.py"""
+"""Gambar ikon Zera: bulan sabit yang menampung satu tetes susu. Butuh Pillow: python tools/make_icons.py"""
+import math
 from pathlib import Path
 
 from PIL import Image, ImageDraw
 
 OUT = Path(__file__).resolve().parent.parent / "public" / "icons"
 S = 2048  # gambar besar lalu diperkecil agar tepinya halus
+NIGHT, MOON, MILK = "#2b3566", "#f9d98c", "#fff8ea"
 
 
 def art(*, round_corners: bool, scale: float) -> Image.Image:
-    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    img = Image.new("RGBA", (S, S), NIGHT)
     d = ImageDraw.Draw(img)
-    if round_corners:
-        d.rounded_rectangle((0, 0, S - 1, S - 1), S * 0.225, fill="#e2664b")
-    else:
-        d.rectangle((0, 0, S, S), fill="#e2664b")
 
     def p(x: float, y: float) -> tuple[float, float]:
         return (S / 2 + (x - 50) * S / 100 * scale, S / 2 + (y - 50) * S / 100 * scale)
 
-    def window(inset: float, fill: str) -> None:
-        d.pieslice((*p(24 + inset, 16 + inset), *p(76 - inset, 68 - inset)), 180, 360, fill=fill)
-        d.rectangle((*p(24 + inset, 41.9), *p(76 - inset, 77 - inset)), fill=fill)
+    def disc(x: float, y: float, r: float, fill: str) -> None:
+        d.ellipse((*p(x - r, y - r), *p(x + r, y + r)), fill=fill)
 
-    window(0, "#fff7e8")
-    window(5, "#263056")
-    d.ellipse((*p(41, 27), *p(61, 47)), fill="#f9d98c")
-    d.ellipse((*p(48.5, 24), *p(66, 41.5)), fill="#263056")
-    for x, y, r in ((36, 40, 1.5), (62, 53, 1.8), (39, 57, 1.8), (57.5, 34, 1.4)):
-        d.ellipse((*p(x - r, y - r), *p(x + r, y + r)), fill="#f9e7bd")
-    d.pieslice((*p(12, 63), *p(66, 100)), 180, 360, fill="#4a7d74")
-    d.pieslice((*p(40, 66), *p(94, 104)), 180, 360, fill="#3b6a68")
-    # Tutup bagian bukit yang keluar dari jendela
-    frame = "#e2664b"
-    d.rectangle((*p(0, 77), *p(100, 100)), fill=frame)
-    d.rectangle((*p(0, 60), *p(24, 78)), fill=frame)
-    d.rectangle((*p(76, 60), *p(100, 78)), fill=frame)
-    d.rectangle((*p(24, 60), *p(29, 77)), fill="#fff7e8")
-    d.rectangle((*p(71, 60), *p(76, 77)), fill="#fff7e8")
-    d.rounded_rectangle((*p(18, 74), *p(82, 82)), S * 0.04 * scale, fill="#fff7e8")
+    disc(49, 53, 33, MOON)
+    disc(59, 43, 27.5, NIGHT)
+    # Tetes: lingkaran dengan dua garis singgung ke satu titik di atas
+    x, y, r, top = 61, 47, 11.5, 22
+    a = math.acos(r / (y - top))
+    d.polygon([p(x, top), p(x + r * math.sin(a), y - r * math.cos(a)), p(x - r * math.sin(a), y - r * math.cos(a))], fill=MILK)
+    disc(x, y, r, MILK)
     if round_corners:
         mask = Image.new("L", (S, S), 0)
         ImageDraw.Draw(mask).rounded_rectangle((0, 0, S - 1, S - 1), S * 0.225, fill=255)

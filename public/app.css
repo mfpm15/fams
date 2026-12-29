@@ -78,6 +78,8 @@ main > * { min-width: 0; }
 .page.back { grid-template-columns: auto 1fr; align-items: center; }
 .hint { font-size: .875rem; color: var(--muted); padding: 0 .25rem; }
 .error { color: var(--danger); font-weight: 750; margin: .75rem 0; }
+.error.at { display: block; margin: .375rem 0 0; font-size: .875rem; }
+[aria-invalid="true"] { border-color: var(--danger) !important; }
 .center { text-align: center; }
 .big { font-size: 1.5rem; font-weight: 850; line-height: 1.15; letter-spacing: -.01em; }
 .pre { white-space: pre-line; }

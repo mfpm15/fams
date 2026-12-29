@@ -56,3 +56,11 @@ test("isian tanggal dan jam memakai zona waktu keluarga, bolak-balik sama", () =
   assert.equal(f.fromLocalInput("", "Asia/Jakarta"), null);
   assert.equal(f.fromLocalInput("2026-12-29", "Asia/Jakarta"), null);
 });
+
+test("berat dipahami dalam semua cara menulisnya", () => {
+  for (const t of ["2,4 kg", "2,4", "2.4", "2400", "2400 g", "2.400 gram", "2,4kg"]) assert.equal(f.weightGrams(t), 2400, t);
+  assert.equal(f.weightGrams(""), null);
+  assert.ok(Number.isNaN(f.weightGrams("dua kilo")));
+  assert.equal(f.weightHint("2,4"), "Terbaca 2,4 kg (2.400 gram)");
+  assert.equal(f.weightHint("abc"), "Belum terbaca. Contoh: 2,4 kg atau 2400 gram.");
+});

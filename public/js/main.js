@@ -1,13 +1,13 @@
 // Titik masuk: alur masuk, pengambilan data, dan semua ketukan.
 import { call, download, newId, post, setCsrf } from "./api.js";
-import { clock, shiftDay } from "./format.js";
+import { clock, describe, shiftDay, weightHint } from "./format.js";
 import * as fill from "./forms.js";
 import { T } from "./health-texts.js";
 import { icon } from "./icons.js";
 import * as sheet from "./sheets.js";
 import { forgetEverything, now, onArchived, onDelivered, onPaint, queue, readJson, repaint, S, storage, syncClock, thumbWith, uploads, writeJson } from "./state.js";
 import { contactsLine, offlineTemperatureAlert } from "./temperature.js";
-import { refreshClocks } from "./ui.js";
+import { localEvent, refreshClocks } from "./ui.js";
 import * as views from "./views.js";
 
 const $ = (id) => document.getElementById(id);
@@ -126,7 +126,10 @@ async function loadPage() {
   } else if (p === "health" && S.healthTab === "med") {
     if (!S.home) await loadHome();
     S.meds = await get("/api/meds");
-  } else if (p === "health") S.growth = await get("/api/growth");
+  } else if (p === "health") {
+    S.growth = await get("/api/growth");
+    S.weight = S.growth.measurements.filter((m) => m.weight_g).at(-1)?.weight_g || S.growth.birth_weight_g;
+  }
   else if (p === "family") S.family = await get("/api/settings");
   else if (p === "medlog") {
     const id = location.hash.split("?")[1];
@@ -241,7 +244,8 @@ async function record(kind, at, data) {
     reconnect();
     return;
   }
-  toast(`Tercatat: ${done.reply.message}`, { run: () => changeEvent(done.reply.event_id, done.reply.rev, "delete", {}, "Catatan dibatalkan") });
+  const d = describe(localEvent({ kind, data, occurred_at: at, actor_name: "" })); // istilahnya sama dengan tombolnya
+  toast(`Tercatat: ${[d.title, d.detail].filter(Boolean).join(", ")}`, { run: () => changeEvent(done.reply.event_id, done.reply.rev, "delete", {}, "Catatan dibatalkan") });
   refreshAgain();
 }
 
@@ -276,7 +280,7 @@ const F = () => (sheet.isOpen() ? sheet.F : {});
 async function changeEvent(id, rev, action, extra, message) {
   const out = await command(`/api/events/${id}/${action}`, { rev, ...extra });
   if (!out) return;
-  toast(message, action === "delete" ? { run: () => changeEvent(id, out.rev, "restore", {}, "Catatan dikembalikan") } : undefined);
+  toast(message, action === "delete" ? { label: "Kembalikan", run: () => changeEvent(id, out.rev, "restore", {}, "Catatan dikembalikan") } : undefined);
 }
 
 const findEvent = (id) => [...(S.medlog?.events || []), ...(S.days[S.date]?.events || []), ...(S.home?.recent || [])].find((e) => e.id === Number(id));
@@ -341,7 +345,7 @@ const actions = {
     try {
       entry = sheet.buildEntry();
     } catch (e) {
-      return sheet.set({ error: e.message });
+      return sheet.showError(e);
     }
     return record(entry.kind, entry.at, entry.data);
   },
@@ -388,10 +392,14 @@ const actions = {
     try {
       req = fill.requests[name]();
     } catch (e) {
-      return sheet.set({ error: e.message });
+      return sheet.showError(e);
     }
     const out = await command(req.path, req.body, (o) => o.message);
     if (!out) return undefined;
+    // Daftar "Lengkapi dulu" langsung benar, tanpa menunggu sesi dibaca ulang
+    if (name === "caregiver" && out.id) S.caregivers = [...S.caregivers, { id: out.id, name: req.body.name }];
+    if (name === "baby") S.setup = false;
+    if (name === "contacts") S.contacts = req.body.text.trim();
     if (["baby", "contacts", "caregiver"].includes(name)) await rereadSession();
     // Koreksi yang mengenai tanda bahaya memunculkan peringatan yang sama seperti saat mencatat
     if (out.alert) sheet.open("alert", { text: out.alert });
@@ -409,7 +417,7 @@ const actions = {
     const out = await command(`/api/caregivers/${person.id}`, { active: false });
     if (!out) return;
     await rereadSession();
-    toast(out.message, { run: () => change(`/api/caregivers/${person.id}`, { active: true }).then(rereadSession) });
+    toast(out.message, { label: "Aktifkan lagi", run: () => change(`/api/caregivers/${person.id}`, { active: true }).then(rereadSession) });
   },
   "open-pin": () => sheet.open("pin", { pin_old: "", pin_new: "", pin_again: "" }),
   "open-med": () => sheet.open("medform", fill.medStart()),
@@ -443,7 +451,7 @@ const actions = {
   "measure-delete": async () => {
     const { m } = sheet.F;
     const out = await command(`/api/measurements/${m.id}/delete`, { rev: m.rev });
-    if (out) toast(out.message, { run: () => change(`/api/measurements/${m.id}/restore`, { rev: out.rev }) });
+    if (out) toast(out.message, { label: "Kembalikan", run: () => change(`/api/measurements/${m.id}/restore`, { rev: out.rev }) });
   },
   "open-visit": () => sheet.open("visitform", fill.visitStart()),
   visit: (el) => sheet.open("visitmenu", { v: S.growth.appointments.find((a) => a.id === Number(el.dataset.id)) }),
@@ -454,7 +462,7 @@ const actions = {
     const out = await command(`/api/visits/${v.id}/${op}`, { rev: v.rev });
     if (!out) return undefined;
     const back = v.status === "completed" ? "done" : "reopen";
-    return toast(out.message, op === "reopen" ? undefined : { run: () => change(`/api/visits/${v.id}/${back}`, { rev: out.rev }) });
+    return toast(out.message, op === "reopen" ? undefined : { label: op === "cancel" ? "Kembalikan" : "Urungkan", run: () => change(`/api/visits/${v.id}/${back}`, { rev: out.rev }) });
   },
   "to-meds": () => (S.healthTab = "med"),
   med: (el) => {
@@ -564,7 +572,7 @@ const actions = {
     try {
       entry = sheet.readingEntry();
     } catch (e) {
-      return sheet.set({ error: e.message });
+      return sheet.showError(e);
     }
     if (entry.record) return record(entry.record, now(), entry.data);
     if (entry.moment) {
@@ -596,7 +604,7 @@ const actions = {
   "memory-remove": async () => {
     const { memory } = sheet.F;
     const out = await command(`/api/memories/event/${memory.event_id}/remove`, {});
-    if (out) toast(out.message, { run: () => change(`/api/memories/event/${memory.event_id}/restore`, {}) });
+    if (out) toast(out.message, { label: "Kembalikan", run: () => change(`/api/memories/event/${memory.event_id}/restore`, {}) });
   },
   "album-more": async () => {
     const a = S.album;
@@ -850,6 +858,7 @@ document.addEventListener("submit", (ev) => {
 $("sheet").addEventListener("input", (ev) => {
   const el = ev.target;
   if (el.name) sheet.F[el.name] = el.type === "checkbox" ? el.checked : el.value;
+  if ("weight" in el.dataset) $("sheet").querySelector(`[data-weight-of="${el.name}"]`).textContent = weightHint(el.value);
   if ("redraw" in el.dataset) sheet.set({});
   if (el.dataset.tick) $("sheet").querySelector(`[name="ok_${el.dataset.tick}"]`).checked = sheet.F[`ok_${el.dataset.tick}`] = false; // isi berubah, cek ulang
 });

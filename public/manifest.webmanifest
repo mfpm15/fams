@@ -1,5 +1,5 @@
 {
-  "id": "/", "name": "Fams", "short_name": "Fams", "description": "Catatan keluarga", "lang": "id",
+  "id": "/", "name": "Zera", "short_name": "Zera", "description": "Catatan tumbuh keluarga", "lang": "id",
   "start_url": "/", "scope": "/", "display": "standalone", "orientation": "portrait",
   "background_color": "#faf3e7", "theme_color": "#faf3e7",
   "icons": [

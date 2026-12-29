@@ -1,6 +1,6 @@
-# Fams
+# Zera
 
-Aplikasi web keluarga (PWA) untuk mencatat keseharian bayi: menyusu, botol, pompa, popok, tidur, obat, suhu. Bisa dipasang di layar utama HP dan tetap bisa mencatat tanpa sinyal.
+Catatan tumbuh keluarga: aplikasi web (PWA) untuk mencatat keseharian bayi: menyusu, botol, pompa, popok, tidur, obat, suhu. Bisa dipasang di layar utama HP dan tetap bisa mencatat tanpa sinyal.
 
 Repo ini hanya berisi tampilan. Data berada di server keluarga dan diambil lewat `/api` setelah masuk dengan PIN. Tidak ada data asli, alamat server, atau kata sandi di sini; semua contoh adalah data buatan.
 
