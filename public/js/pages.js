@@ -2,6 +2,7 @@
 import { clock, dateLong, dateShort, dayName, duration, num, whenLabel } from "./format.js";
 import { autoPage, reportPage, stockPage, timerPage, vaccines, whoCards, whoFoot, whoNotes } from "./care.js";
 import { thread } from "./chat.js";
+export { custom as look } from "./custom.js";
 import { doseLabel } from "./forms.js";
 import { T } from "./health-texts.js";
 import { icon } from "./icons.js";
@@ -88,24 +89,29 @@ function visits() {
 
 // --- Lainnya ---
 
-const THEMES = [["auto", "Ikut HP"], ["light", "Terang"], ["dark", "Gelap"], ["night", "Gelap saat malam"]];
+/** Semua fitur sebagai ikon, dikelompokkan. Tanda bahaya selalu paling atas dan tidak bisa disembunyikan. */
+const APPS = [
+  ["Catatan", [["#/log?day", "log", "sleep", "Log"], ["#/log?history", "clock", "sleep", "Riwayat"], ["#/photos", "photo", "breast", "Album"], ["#/recap", "note", "breast", "Rekap bulan"]]],
+  ["Kesehatan", [["#/health?med", "med", "med", "Obat"], ["#/health?grow", "ruler", "diaper", "Tumbuh"], ["#/health?vaccine", "shield", "temp", "Vaksin"], ["#/health?visit", "calendar", "cry", "Kontrol"]]],
+  ["Alat", [["#/stock", "pump", "pump", "Stok ASI"], ["#/ask", "chat", "bottle", "Asisten"], ["#/summary", "note", "med", "Untuk dokter"], ["export", "file", "tummy", "Unduh data"]]],
+];
 
-export function more(theme) {
-  const link = (href, name, title, text) => `<a class="row" href="${href}"><span class="dot">${icon(name)}</span><span class="row-main"><b>${title}</b><small>${text}</small></span>${icon("right")}</a>`;
+export function more() {
+  const app = ([to, ic, color, label]) => {
+    const inside = `<i>${icon(ic)}</i>${label}`;
+    return to[0] === "#" ? `<a class="t-${color}" href="${to}">${inside}</a>` : `<button class="t-${color}" data-act="${to}">${inside}</button>`;
+  };
+  const link = (href, name, title, text, cls = "") => `<a class="row ${cls}" href="${href}"><span class="dot">${icon(name)}</span><span class="row-main"><b>${title}</b><small>${text}</small></span>${icon("right")}</a>`;
   const act = (name, ic, title, text) => `<button class="row" data-act="${name}"><span class="dot">${icon(ic)}</span><span class="row-main"><b>${title}</b><small>${text}</small></span>${icon("right")}</button>`;
   const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
   return `<main><header class="page"><h1>Lainnya</h1></header>${connection()}
-    <section class="card list">${act("who", "user", S.me ? esc(S.me.name) : "Pilih nama", "Pencatat di HP ini")}${link("#/family", "health", "Keluarga", "Profil bayi, kontak darurat, pengasuh")}</section>
-    <section class="card list">${link("#/danger", "alert", "Tanda bahaya", "Kapan harus ke IGD, bisa dibuka tanpa sinyal")}</section>
-    <section class="card list">${link("#/ask", "chat", "Asisten", "Tanya, catat lewat cerita, baca foto")}${link("#/photos", "photo", "Album", "Foto dan video asli di Google Drive")}${link("#/stock", "pump", "Stok ASI perah", "Isi, umur, dan tempat tiap wadah")}
-      ${link("#/summary", "note", "Ringkasan untuk dokter", "7 hari terakhir, bisa dibagikan sebagai PDF")}${act("export", "file", "Unduh data", "30 hari terakhir, format CSV")}</section>
-    <section class="card list">${link("#/auto", "bolt", "Otomatis", "Tebakan, ringkasan pagi, dan pengingat di aplikasi")}${S.owner ? link("#/status", "cloud", "Kesehatan Zera", "Server, cadangan, dan gangguan terakhir") : ""}</section>
-    <section class="card"><h2>Tampilan</h2><div class="chips">${THEMES.map(([k, label]) => `<button class="chip" aria-pressed="${k === theme}" data-act="theme" data-value="${k}">${label}</button>`).join("")}</div></section>
+    <section class="card list sos">${link("#/danger", "alert", "Tanda bahaya", "Kapan harus ke IGD, bisa dibuka tanpa sinyal")}</section>
+    <section class="card apps">${APPS.map(([name, list]) => `<h2>${name}</h2><div class="grid">${list.map(app).join("")}</div>`).join("")}</section>
+    <section class="card list"><h2>Pengaturan</h2>${link("#/look", "tune", "Atur tampilan", "Susun Beranda, menu bawah, warna, tulisan", "t-sleep")}${link("#/family", "health", "Keluarga", "Profil bayi, kontak darurat, pengasuh")}${link("#/auto", "bolt", "Otomatis", "Tebakan, ringkasan pagi, dan pengingat")}${S.owner ? link("#/status", "cloud", "Kesehatan Zera", "Server, cadangan, dan gangguan terakhir") : ""}</section>
     ${standalone ? "" : `<section class="card"><h2>Pasang di layar utama</h2>${S.install ? `<button class="btn main" data-act="install">${icon("phone")}Pasang aplikasi</button>` : "<p>iPhone: buka di Safari, ketuk Bagikan, lalu <b>Tambah ke Layar Utama</b>. Android: menu browser, lalu <b>Instal aplikasi</b>.</p>"}</section>`}
-    <section class="card list">${act("open-pin", "key", "Ganti PIN", "Perlu PIN lama")}${act("logout", "phone", "Keluar dari HP ini", "Data di HP ini dihapus")}${act("revoke", "alert", "Keluarkan semua HP", "Bila ada HP yang hilang")}</section>
+    <section class="card list"><h2>HP ini</h2>${act("who", "user", S.me ? esc(S.me.name) : "Pilih nama", "Pencatat di HP ini")}${act("open-pin", "key", "Ganti PIN", "Perlu PIN lama")}${act("logout", "phone", "Keluar dari HP ini", "Data di HP ini dihapus")}${act("revoke", "alert", "Keluarkan semua HP", "Bila ada HP yang hilang")}</section>
     ${persistent ? "" : '<p class="hint">Browser ini tidak mengizinkan penyimpanan. Catatan tanpa sinyal akan hilang bila aplikasi ditutup.</p>'}</main>`;
 }
-
 
 export const summary = () => reportPage(back("Ringkasan untuk dokter") + connection()) || `<main>${back("Ringkasan untuk dokter")}${connection()}${needSignal()}</main>`;
 export const timer = timerPage;

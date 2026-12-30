@@ -1,22 +1,23 @@
 // Layar pertama: masuk, Beranda, dan Log. Halaman lain ada di pages.js. Fungsi di sini hanya mengubah keadaan menjadi HTML.
 import { age, clock, dateLong, dayName, describe, duration, minuteOfDay, num, partOfDay, SIDES, stopwatch, whenLabel } from "./format.js";
 import { icon, windowScene } from "./icons.js";
-import { S, now, queue, readJson } from "./state.js";
+import { CARDS, SLOTS } from "./look.js";
+import { look, S, now, queue, readJson } from "./state.js";
 import { agoText, blank, esc, eventRow, loading, ribbon, segments, tickText, timerName, totalsLine, waitingRow } from "./ui.js";
 
-const TABS = [["home", "Beranda"], ["log", "Log"], ["plus", "Catat"], ["health", "Kesehatan"], ["more", "Lainnya"]];
+const MAIN = ["home", "log", "health", "more"]; // halaman tanpa tombol Kembali
 
 export let cameFrom = "home"; // layar utama terakhir, supaya Kembali dari obrolan tidak melempar ke Lainnya
 
 export function nav(page) {
-  const top = page !== "plus" && TABS.some(([k]) => k === page);
+  const top = MAIN.includes(page);
   if (top) cameFrom = page;
-  const main = { ask: cameFrom, photos: "more", summary: "more", recap: "more", danger: "more", family: "more", auto: "more", status: "more", medlog: "health", stock: "home" }[page] || page;
-  return TABS.map(([k, label]) =>
-    k === "plus"
-      ? `<button class="nav-plus" data-act="quick" aria-label="Catat sesuatu">${icon("plus")}</button>`
-      : `<a href="#/${k}" ${k === main ? 'aria-current="page"' : ""}>${icon(k)}<span>${label}</span></a>`,
-  ).join("") + (top && page !== "home" ? `<a class="round nav-ask" href="#/ask" aria-label="Buka asisten">${icon("chat")}</a>` : "");
+  const slots = look().nav;
+  const parent = { ask: cameFrom, photos: "more", summary: "more", recap: "more", danger: "more", family: "more", auto: "more", status: "more", look: "more", medlog: "health", stock: "home" }[page] || page;
+  // Halaman yang dipasang di menu bawah menandai dirinya sendiri; yang tidak ada di sana menandai induknya, lalu Lainnya
+  const main = [page, parent].find((k) => k === "home" || slots.includes(k)) || "more";
+  const link = (k, ic, label) => `<a href="#/${k}" ${k === main ? 'aria-current="page"' : ""}>${icon(ic)}<span>${label}</span></a>`;
+  return `${link("home", "home", "Beranda")}${link(slots[0], ...SLOTS[slots[0]])}<button class="nav-plus" data-act="quick" aria-label="Catat sesuatu">${icon("plus")}</button>${link(slots[1], ...SLOTS[slots[1]])}${link("more", "more", "Lainnya")}` + (top && page !== "home" && !slots.includes("ask") ? `<a class="round nav-ask" href="#/ask" aria-label="Buka asisten">${icon("chat")}</a>` : "");
 }
 
 const FAR = {
@@ -77,15 +78,24 @@ export function away() {
 // --- Beranda ---
 
 /** Satu kegiatan: kapan terakhir, ketuk isinya untuk mencatat lengkap, atau tombol bawahnya untuk sekali ketuk. */
-function tile(key, title, big, lines, go) {
-  return `<section class="card now t-${key}"><button class="now-open" data-act="open" data-sheet="${key}"><h2>${icon(key)}${title}</h2>
-    <p class="big">${big}</p>${lines.filter(Boolean).map((l) => `<small>${l}</small>`).join("")}</button>${go}</section>`;
+function tile(key, title, big, lines, go, look = key) {
+  return `<section class="card now t-${look}"><button class="now-open" data-act="open" data-sheet="${key}"><h2>${icon(look)}${title}</h2>
+    ${big ? `<p class="big">${big}</p>` : ""}${lines.filter(Boolean).map((l) => `<small>${l}</small>`).join("")}</button>${go}</section>`;
 }
 const go = (kind, label, name, spoken, side = "") =>
   `<button class="btn now-go" data-act="now" data-kind="${kind}" ${side ? `data-side="${side}"` : ""} aria-label="${spoken}">${icon(name)}${label}</button>`;
 const fill = (key, title) => `<button class="btn now-go" data-act="open" data-sheet="${key}" aria-label="Catat ${title}">${icon("plus")}Catat</button>`;
 
-/** Empat hal yang dicatat sepanjang malam. Yang timernya berjalan sudah tampil di atas, jadi tidak diulang. */
+/** Isi tombol sekali ketuk: kebiasaan tiga hari terakhir, atau pilihan di Atur tampilan. */
+export function oneBottle(h) {
+  const { bottle } = look();
+  if (bottle === "auto") return h.usual;
+  const last = h.usual?.milk || h.bottle?.subtype;
+  return { milk: ["ASIP", "Formula", "Campuran"].includes(last) ? last : "ASIP", ml: bottle };
+}
+export const oneDiaper = () => (look().diaper === "both" ? { label: "Pipis + BAB", data: { wet: "yes", stool: "yes" } } : { label: "Pipis", data: { wet: "yes", stool: "no" } });
+
+/** Kartu pilihan pengguna, sesuai urutannya. Yang timernya berjalan sudah tampil di atas, jadi tidak diulang. */
 function board(h) {
   const t = h.totals;
   const quick = !h.saved && h.auto?.suggest !== false; // tanpa sinyal atau dimatikan: isi lewat lembar
@@ -94,19 +104,32 @@ function board(h) {
   const side = b?.next_side || "left";
   const slept = h.sleep;
   const none = "Belum ada";
-  const list = [
-    running("dbf") ? "" : tile("breast", "Menyusui", b ? agoText(b.end_at || b.at) : none, [b?.next_side ? `Berikutnya <b>${SIDES[b.next_side]}</b>` : b?.side ? `Terakhir ${SIDES[b.side]}` : "", `${t.breastfeeds}× hari ini`],
+  const bottle = oneBottle(h);
+  const diaper = oneDiaper();
+  const plain = (key, note, ic) => () => tile(key, CARDS[key], "", [note], fill(key, CARDS[key].toLowerCase()), ic);
+  const make = {
+    breast: () => tile("breast", "Menyusui", b ? agoText(b.end_at || b.at) : none, [b?.next_side ? `Berikutnya <b>${SIDES[b.next_side]}</b>` : b?.side ? `Terakhir ${SIDES[b.side]}` : "", `${t.breastfeeds}× hari ini`],
       quick ? go("dbf", `Mulai ${SIDES[side]}`, "play", `Mulai menyusui ${SIDES[side]}`, side) : fill("breast", "menyusui")),
-    tile("bottle", "Botol", h.bottle ? agoText(h.bottle.at) : none, [h.bottle?.ml != null ? `<b>${num(h.bottle.ml)} ml</b> ${esc(h.bottle.subtype === "Unknown" ? "" : h.bottle.subtype)}` : "", `${t.bottles}×${t.bottle_ml ? `, ${num(t.bottle_ml)} ml` : ""} hari ini`],
-      quick && h.usual ? go("bottle", `${esc(h.usual.milk)} ${num(h.usual.ml)}\u00a0ml`, "plus", `Catat ${esc(h.usual.milk)} ${num(h.usual.ml)} ml sekarang`) : fill("bottle", "botol")),
-    tile("diaper", "Popok", h.diaper ? agoText(h.diaper.at) : none, [h.diaper ? esc(describe({ ...h.diaper, type: "diaper" }).detail) : "", `${t.diaper_changes}× hari ini`],
-      quick ? go("diaper", "Pipis", "plus", "Catat popok pipis sekarang") : fill("diaper", "popok")),
-    running("sleep") ? "" : tile("sleep", "Tidur", slept ? agoText(slept.end_at || slept.at) : none, [slept ? `Bangun${slept.minutes ? `, tidur ${duration(slept.minutes)}` : ""}` : "", `${t.sleep_minutes ? duration(t.sleep_minutes) : "0m"} hari ini`],
+    bottle: () => tile("bottle", "Botol", h.bottle ? agoText(h.bottle.at) : none, [h.bottle?.ml != null ? `<b>${num(h.bottle.ml)} ml</b> ${esc(h.bottle.subtype === "Unknown" ? "" : h.bottle.subtype)}` : "", `${t.bottles}×${t.bottle_ml ? `, ${num(t.bottle_ml)} ml` : ""} hari ini`],
+      quick && bottle ? go("bottle", `${esc(bottle.milk)} ${num(bottle.ml)}\u00a0ml`, "plus", `Catat ${esc(bottle.milk)} ${num(bottle.ml)} ml sekarang`) : fill("bottle", "botol")),
+    diaper: () => tile("diaper", "Popok", h.diaper ? agoText(h.diaper.at) : none, [h.diaper ? esc(describe({ ...h.diaper, type: "diaper" }).detail) : "", `${t.diaper_changes}× hari ini`],
+      quick ? go("diaper", diaper.label, "plus", `Catat popok ${diaper.label} sekarang`) : fill("diaper", "popok")),
+    sleep: () => tile("sleep", "Tidur", slept ? agoText(slept.end_at || slept.at) : none, [slept ? `Bangun${slept.minutes ? `, tidur ${duration(slept.minutes)}` : ""}` : "", `${t.sleep_minutes ? duration(t.sleep_minutes) : "0m"} hari ini`],
       quick ? go("sleep", "Mulai tidur", "play", "Mulai timer tidur") : fill("sleep", "tidur")),
-  ].filter(Boolean);
-  return `<div class="board">${list.join("")}${pumpTile(h, list.length % 2 === 1)}</div>`;
+    pump: (last) => pumpTile(h, !last),
+    temperature: plain("temperature", "Catat hasil termometer", "temp"),
+    tummy: plain("tummy", "Selalu didampingi"),
+    cry: plain("cry", "Timer, atau isi jamnya"),
+    med: () => tile("med", CARDS.med, "", ["Daftar dan kapan terakhir diminum"], `<a class="btn now-go" href="#/health?med">${icon("right")}Buka</a>`),
+  };
+  const { cards } = look();
+  const list = cards.filter((k) => !running({ breast: "dbf" }[k] || k));
+  const over = h.stock?.over && !cards.includes("pump");
+  // Kartu terakhir melebar bila jumlahnya ganjil, supaya tidak ada petak kosong
+  const odd = list.length % 2 === 1;
+  return `<div class="board">${list.map((k, i) => (odd && i === list.length - 1 ? make[k](true).replace("card now", "card now wide") : make[k](false))).join("")}${over ? `<a class="notice" href="#/stock">${icon("alert")}<span><b>${h.stock.over} wadah ASI lewat batas simpan.</b> Buka Stok ASI.</span></a>` : ""}</div>`;
 }
-/** Pompa mengisi petak yang kosong; tanpa petak kosong menjadi satu baris bersama stoknya. */
+/** Pompa di petaknya sendiri, atau satu baris bersama stoknya bila menjadi kartu terakhir yang melebar. */
 function pumpTile(h, alone) {
   const s = h.stock;
   const stock = s?.ml ? `${num(s.ml)} ml` : "Stok ASI";
@@ -150,6 +173,7 @@ const HEARS = "SpeechRecognition" in window || "webkitSpeechRecognition" in wind
 /** Satu kotak untuk semua: kalimat umum langsung tersimpan, sisanya disiapkan asisten. */
 function story() {
   const mic = HEARS && S.online && readJson("fams.mic") !== "off";
+  if (look().hide.includes("story")) return thinking();
   return `<form class="story" data-form="story"><label for="story-text">${mic ? "Tulis atau ucapkan apa yang terjadi" : "Tulis yang terjadi, atau dikte lewat mikrofon di keyboard"}</label>
     <div class="${mic ? "has-mic" : ""}"><input id="story-text" name="q" maxlength="800" autocomplete="off" enterkeyhint="send" placeholder="asip 60 ml">
     ${mic ? `<button type="button" class="round mic" data-act="listen" aria-label="Ucapkan" aria-pressed="false">${icon("mic")}</button>` : ""}<button class="round main" aria-label="Kirim">${icon("send")}</button></div></form>${thinking()}`;
@@ -163,8 +187,10 @@ function thinking() {
 export function home() {
   const h = S.home;
   const part = partOfDay(minuteOfDay(now(), S.tz));
-  const greet = `<header class="hello sky-card-${part}"><div><p>Selamat ${part}${S.me ? `, ${esc(S.me.name)}` : ""}</p>
-    <h1>${h?.baby.name ? esc(h.baby.name) : "Beranda"}</h1>${h?.baby.age ? `<span>${age(h.baby.age)}</span>` : ""}</div>${windowScene(part)}<a class="round ask-top" href="#/ask" aria-label="Buka asisten">${icon("chat")}</a></header>`;
+  const { hide } = look();
+  const art = !hide.includes("art");
+  const greet = `<header class="hello sky-card-${part} ${art ? "" : "plain"}"><div><p>Selamat ${part}${S.me ? `, ${esc(S.me.name)}` : ""}</p>
+    <h1>${h?.baby.name ? esc(h.baby.name) : "Beranda"}</h1>${h?.baby.age ? `<span>${age(h.baby.age)}</span>` : ""}</div>${art ? windowScene(part) : ""}<a class="round ask-top" href="#/ask" aria-label="Buka asisten">${icon("chat")}</a></header>`;
   if (!h) {
     const five = `<div class="five">${[["breast", "Menyusui"], ["bottle", "Botol"], ["pump", "Pompa"], ["diaper", "Popok"], ["sleep", "Tidur"]].map(([k, label]) => `<button class="t-${k}" data-act="open" data-sheet="${k}"><i>${icon(k)}</i>${label}</button>`).join("")}</div>`;
     return `<main>${greet}${connection()}${five}${S.online && !S.fail ? loading(3) : `${waitingList() || `<section class="card">${blank("cloud", "Ringkasan belum bisa diambil", "Tombol catat di atas tetap bisa dipakai.")}</section>`}`}</main>`;
@@ -173,8 +199,8 @@ export function home() {
     return `<main>${greet}${connection()}${story()}<p class="hint">Ringkasan terakhir, ${whenLabel(h.server_now, S.tz, new Date(now() * 1000).toLocaleDateString("en-CA", { timeZone: S.tz }))}.</p>${board(h)}${waitingList()}</main>`;
   }
   return `<main>${greet}${connection()}${h.timers.map(timerCard).join("")}${h.resumable.map(resumeCard).join("")}${story()}${board(h)}${waitingList()}${homeCards(h.cards || [])}${setupCard()}
-    <section class="card list"><h2>Terbaru<a class="link" href="#/log">Lihat semua</a></h2>
-    ${h.recent.length ? h.recent.map((e) => eventRow(e)).join("") : blank("note", "Belum ada catatan", "Ketuk salah satu kartu di atas untuk mulai.")}</section></main>`;
+    ${hide.includes("recent") ? "" : `<section class="card list"><h2>Terbaru<a class="link" href="#/log">Lihat semua</a></h2>
+    ${h.recent.length ? h.recent.map((e) => eventRow(e)).join("") : blank("note", "Belum ada catatan", "Ketuk salah satu kartu di atas untuk mulai.")}</section>`}<button class="link center" data-act="look-open">${icon("tune")}Atur Beranda</button></main>`;
 }
 
 const LOOK = { morning: ["moon", "sleep"], timer: ["clock", "temp"], visit: ["calendar", "temp"], vaccine: ["calendar", "diaper"], recap: ["note", "photo"] };

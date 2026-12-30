@@ -75,7 +75,7 @@ test("modul layar pertama diminta sejak awal; sisanya hanya lewat extra.js, dan 
   const first = need("main.js");
   for (const f of first) assert.ok(html.includes(`/js/${f}"`), `${f} belum diminta di index.html`);
   const later = readdirSync(new URL("../public/js", import.meta.url)).filter((f) => !first.has(f) && f !== "theme.js");
-  assert.deepEqual(later.sort(), ["care.js", "chat.js", "extra.js", "forms.js", "pages.js", "photo-sheets.js"]);
+  assert.deepEqual(later.sort(), ["care.js", "chat.js", "custom.js", "extra.js", "forms.js", "pages.js", "photo-sheets.js"]);
   for (const f of later) assert.ok(!html.includes(`/js/${f}"`) && need("extra.js").has(f), f);
   const listed = JSON.parse(/^const ASSETS = (.*);$/m.exec(read("public/sw.js"))[1]);
   for (const f of [...first, ...later]) assert.ok(listed.includes(`/js/${f}`), f);

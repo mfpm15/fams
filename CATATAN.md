@@ -4,7 +4,7 @@
 
 **Nama:** Zera (dulu Fams). Nama repo, kunci penyimpanan `fams.*`, dan cookie sengaja tetap, supaya pemasangan lama tidak putus.
 
-**Status (30 Des 2026):** versi 2 tayang dari `main` (`fc64d56`). Branch `v2` berisi perbaikan keandalan BOTKEL-V2-14, belum tayang; pasang server V2-14 lebih dulu.
+**Status (30 Des 2026):** BOTKEL-V2-14 tayang dari `main` (`b6ce548`). Branch `v2` menambah menu ikon dan Atur tampilan, belum tayang. Hanya tampilan; server tidak berubah.
 
 ## Keputusan
 
@@ -37,6 +37,10 @@
 - **Nomor versi** ditulis `npm run stamp` ke `sw.js` dan `<meta name="app-version">`; keduanya selalu sama.
 - **Layar tunggu asisten** menulis keadaan di server (`helpers`, `usual`), bukan perkiraan HP. Dari Beranda, barisnya tetap terlihat selama asisten bekerja.
 - **Kesehatan Zera** (`#/status`, hanya pemilik): server, pemantau, cadangan, Drive, asisten, dan gangguan 7 hari.
+
+- **Atur tampilan** (`#/look`, `public/js/custom.js`): urutan dan isi kartu Beranda, dua tempat di menu bawah, warna tombol, ukuran tulisan, dan isi tombol sekali ketuk. Aturannya di `public/js/look.js` (diuji `tests/look.test.mjs`), disimpan di `fams.look` per HP, tidak dikirim ke server, dan tetap ada setelah keluar karena bukan data keluarga. Simpanan yang rusak kembali ke bawaan.
+- **Yang tidak bisa disembunyikan:** timer yang berjalan, catatan yang belum terkirim, kartu peringatan, Tanda bahaya di Lainnya, dan peringatan ASI lewat batas (muncul sendiri bila kartu pompa disembunyikan). Lembar tombol + selalu lengkap; hanya urutannya yang ikut Beranda.
+- **Lainnya** berisi semua fitur sebagai ikon. Namanya sengaja tetap, karena teks server dan teks kesehatan menyebut "di Lainnya, lalu Keluarga". Tautan boleh menunjuk satu tab: `#/health?vaccine`, `#/log?history`.
 
 ## Terukur (29 Des 2026, data buatan, Chromium, CPU diperlambat 4x)
 

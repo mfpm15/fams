@@ -2,7 +2,7 @@
 import { clock, dateShort, describe, duration, hm, lastTimeAt, minuteOfDay, num, SIDES, weightGrams, weightHint, whenLabel } from "./format.js";
 import { T } from "./health-texts.js";
 import { icon } from "./icons.js";
-import { S, now, readJson, writeJson } from "./state.js";
+import { look, S, now, readJson, writeJson } from "./state.js";
 import { esc, helpBox, sources, tickText } from "./ui.js";
 
 const el = () => document.getElementById("sheet");
@@ -122,6 +122,10 @@ function timerRunning(t, name, key) {
 const SHEETS = {
   quick() {
     const all = [["breast", "Menyusui"], ["bottle", "Botol"], ["pump", "Pompa"], ["diaper", "Popok"], ["sleep", "Tidur"], ["med", "Obat"], ["temperature", "Suhu", "temp"], ["cry", "Tangis"], ["tummy", "Tummy time"]];
+    // Yang dipasang di Beranda berada di depan dengan urutan yang sama; sisanya tetap ada
+    const { cards } = look();
+    const place = (k) => (cards.includes(k) ? cards.indexOf(k) : 99);
+    all.sort((a, b) => place(a[0]) - place(b[0]));
     return `${title("Catat apa?")}<div class="grid">${all.map(([k, label, look]) => `<button class="t-${look || k}" data-act="open" data-sheet="${k}"><i>${icon(look || k)}</i>${label}</button>`).join("")}
       <label class="tile t-photo"><i>${icon("photo")}</i>Foto<input type="file" accept="image/*" data-pick="photo"></label>
       <button class="t-note" data-act="open" data-sheet="chat"><i>${icon("chat")}</i>Tanya</button></div>`;

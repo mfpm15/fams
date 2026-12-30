@@ -87,8 +87,8 @@ export function stockPage(head) {
   const total = s.items.reduce((n, i) => n + i.left, 0);
   const past = s.items.filter((i) => isOver(i)).length;
   const list = s.items.length
-    ? `<section class="card sum t-pump"><p class="big">${num(total)} ml</p><p>${s.items.length} wadah, diurutkan dari yang paling lama diperah${past ? `. <b class="over">${past} lewat batas</b>` : ""}</p></section>${asks}${small}
-      <section class="card list">${s.items.map((i, n) => box(i, n === 0 && s.items.length > 1, "stock-item")).join("")}</section><p class="notice quiet">${icon("bottle")}<span>${esc(s.leftover)}</span></p>${add}`
+    ? `<section class="card sum t-pump"><p class="big">${num(total)} ml</p><p>${s.items.length} wadah, diurutkan dari yang paling lama diperah${past ? `. <b class="over">${past} lewat batas</b>` : ""}</p>${add}</section>${asks}${small}
+      <section class="card list">${s.items.map((i, n) => box(i, n === 0 && s.items.length > 1, "stock-item")).join("")}</section><p class="notice quiet">${icon("bottle")}<span>${esc(s.leftover)}</span></p>`
     : `<section class="card">${blank("pump", "Stok kosong", "Saat mencatat pompa, pilih tempat menyimpannya. Atau tambahkan wadah yang sudah ada.", add)}</section>${asks}${small}`;
   return `<main>${head}${list}
     <section class="card"><h2>Batas simpan</h2><dl class="facts-list">${limits.rules.map((r) => `<div><dt>${esc(r.name)}${r.own != null ? '<small class="from">dari bidan atau dokter</small>' : ""}</dt><dd>${amount(r)}</dd></div>`).join("")}</dl><p class="condition">${esc(s.condition)}</p>

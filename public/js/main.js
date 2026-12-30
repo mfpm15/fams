@@ -11,9 +11,9 @@ import * as views from "./views.js";
 
 export { setCsrf };
 const $ = (id) => document.getElementById(id);
-const PAGES = ["home", "log", "health", "more", "photos", "ask", "summary", "recap", "danger", "family", "medlog", "timer", "stock", "auto", "status"];
+const PAGES = ["home", "log", "health", "more", "photos", "ask", "summary", "recap", "danger", "family", "medlog", "timer", "stock", "auto", "status", "look"];
 export const page = () => PAGES.find((p) => location.hash.split("?")[0] === `#/${p}`) || "home";
-const TITLES = { log: "Log", health: "Kesehatan", more: "Lainnya", photos: "Album", ask: "Asisten", summary: "Ringkasan untuk dokter", recap: "Rekap bulan", danger: "Tanda bahaya", family: "Keluarga", medlog: "Riwayat minum", timer: "Timer", stock: "Stok ASI perah", auto: "Otomatis", status: "Kesehatan Zera" };
+const TITLES = { log: "Log", health: "Kesehatan", more: "Lainnya", photos: "Album", ask: "Asisten", summary: "Ringkasan untuk dokter", recap: "Rekap bulan", danger: "Tanda bahaya", family: "Keluarga", medlog: "Riwayat minum", timer: "Timer", stock: "Stok ASI perah", auto: "Otomatis", status: "Kesehatan Zera", look: "Atur tampilan" };
 
 // --- Bagian yang dimuat belakangan ---
 
@@ -196,6 +196,13 @@ function newDay(today) {
   S.date ||= today;
 }
 
+/** Tautan bisa menunjuk satu bagian halaman: #/health?vaccine atau #/log?history. */
+function takeTab() {
+  const [path, tab] = location.hash.split("?");
+  if (path === "#/health" && ["med", "grow", "vaccine", "visit"].includes(tab)) S.healthTab = tab;
+  if (path === "#/log" && ["day", "history"].includes(tab)) S.logTab = tab;
+}
+
 let early = null;
 export async function loadHome() {
   const first = early;
@@ -318,6 +325,7 @@ async function boot() {
   // HP yang sudah dikenal langsung bisa mencatat; sesi diperiksa sambil jalan
   if (S.me) S.phase = "ready";
   S.home = savedHome();
+  takeTab();
   repaint();
   shortcut();
   // HP yang sudah masuk: data Beranda diminta bersamaan dengan sesinya, tidak bergiliran. Ada catatan yang menunggu: kirim dulu.
@@ -458,8 +466,8 @@ export const actions = {
   /** Tombol sekali ketuk di kartu Beranda. Semuanya bisa diurungkan dari pesannya. */
   now: (el) => {
     const { kind, side } = el.dataset;
-    if (kind === "bottle") return record("bottle", now(), S.home.usual, S.home.auto.stock);
-    if (kind === "diaper") return record("diaper", now(), { wet: "yes", stool: "no" });
+    if (kind === "bottle") return record("bottle", now(), views.oneBottle(S.home), S.home.auto.stock);
+    if (kind === "diaper") return record("diaper", now(), views.oneDiaper().data);
     if (!S.online) return toast("Timer butuh sinyal. Catat jam mulai dan selesainya nanti.");
     el.disabled = true;
     return command("/api/timer", { kind, op: "start", side }, "Timer dimulai").then((out) => (out ? undoStart(kind) : (el.disabled = false)));
@@ -605,7 +613,7 @@ export const forms = {
 // --- Peristiwa ---
 
 // Ketukan kedua dalam setengah detik di halaman adalah ketuk ganda, bukan catatan kedua. Lembar punya penjaganya sendiri (`busy`).
-const REPEAT = new Set(["day-step", "recap-month", "auto-toggle", "keep-toggle", "theme"]);
+const REPEAT = new Set(["day-step", "recap-month", "auto-toggle", "keep-toggle", "theme", "look-move", "look-part"]);
 let lastTap = ["", 0];
 document.addEventListener("click", async (ev) => {
   if (ev.target === $("sheet")) return sheet.leave(); // ketuk di luar lembar
@@ -679,6 +687,7 @@ document.addEventListener("touchend", (ev) => {
 $("toast").addEventListener("click", hideToast); // ketuk untuk menutup lebih cepat
 window.addEventListener("hashchange", () => {
   sheet.close();
+  takeTab();
   reload();
   shortcut();
 });

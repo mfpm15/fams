@@ -343,6 +343,10 @@ Object.assign(actions, {
     await rereadSession();
     toast(out.message, { label: "Aktifkan lagi", run: () => change(`/api/caregivers/${person.id}`, { active: true }).then(rereadSession) });
   },
+  "look-open": () => {
+    S.lookTab = "home";
+    location.hash = "#/look";
+  },
   "open-pin": () => sheet.open("pin", { pin_old: "", pin_new: "", pin_again: "" }),
   "open-med": () => sheet.open("medform", fill.medStart()),
   "open-medmenu": (el) => sheet.open("medmenu", { med: findMed(el.dataset.id) }),
