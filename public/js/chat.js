@@ -1,7 +1,7 @@
 // Asisten. Pesan dikirim dulu, jawabannya diambil kemudian, jadi lambatnya AI tidak pernah menahan layar.
 // Pesan yang belum terkirim menunggu di HP dengan jam menulisnya, lalu terkirim saat ada sinyal.
 import { call, newId, post } from "./api.js";
-import { clock, describe } from "./format.js";
+import { clock, describe, stopwatch } from "./format.js";
 import { icon } from "./icons.js";
 import { now, readJson, repaint, S, storage, writeJson } from "./state.js";
 import { esc } from "./ui.js";
@@ -39,6 +39,8 @@ export function watch(id) {
         try {
           const m = await call(`/api/chat/${id}`);
           if (m.status === "done") return keep(m);
+          const shown = S.chat.find((x) => x.id === id);
+          if (shown && (shown.helpers !== m.helpers || shown.usual !== m.usual)) keep({ ...shown, helpers: m.helpers, usual: m.usual });
         } catch (e) {
           if (!e.network) return null;
         }
@@ -102,13 +104,20 @@ const LABEL = {
   local: "", ai: "Jawaban AI, bukan diagnosis", busy: "AI sedang sibuk. Ini ringkasan dari catatan.", off: "AI belum aktif. Ini ringkasan dari catatan.", emergency: "Tanda bahaya", error: "",
 };
 
+/** Yang ditulis selama menunggu adalah keadaan di server, bukan perkiraan HP. */
+function waitText(m) {
+  if (m.local) return "Mengirim pesan.";
+  if (m.helpers > 1) return "Belum selesai juga. AI lain ikut mengerjakan, jawaban tercepat yang dipakai. Boleh ditinggal.";
+  return `Asisten sedang membaca.${m.usual ? ` Biasanya sekitar ${m.usual} detik.` : ""} Boleh ditinggal.`;
+}
+
 /** Isi jawaban, dipakai di layar obrolan dan di lembar dari Beranda. */
 export function answer(m) {
   const parts = [];
   if (m.alert) parts.push(`<div class="say emergency" role="alert"><small>Tanda bahaya</small>${esc(m.alert)}<a class="btn wide" href="tel:119">${icon("phone")}Telepon 119</a></div>`);
   if (m.note) parts.push(`<div class="say">${esc(m.note)}</div>`);
   if (m.status === "waiting") parts.push(`<div class="say"><small>Belum terkirim, menunggu sinyal</small><div class="btns"><button class="btn" data-act="chat-drop" data-id="${m.id}">Batalkan</button></div></div>`);
-  else if (m.status === "running") parts.push(`<div class="say wait"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>Asisten sedang membaca. Boleh ditinggal.</div>`);
+  else if (m.status === "running") parts.push(`<div class="say wait"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>${waitText(m)} <span class="tick" data-tick="${m.at}" aria-hidden="true">${stopwatch(now() - m.at)}</span></div>`);
   if (m.done) {
     parts.push(`<div class="say saved ${m.undone ? "off" : ""}"><small>${m.undone ? "Diurungkan" : "Tersimpan"}</small>${savedLines(m.done).map((l) => `<b>${esc(l)}</b>`).join("")}${m.done.notes.map((n) => `<span>${esc(n)}</span>`).join("")}
       ${m.done.ask_stock?.length && !m.undone ? `<span>Bila isinya dari stok, pilih wadahnya.</span>${m.done.ask_stock.map((id) => `<div class="btns"><button class="btn" data-act="stock-use" data-id="${id}">${icon("bottle")}Ambil dari stok</button></div>`).join("")}` : ""}

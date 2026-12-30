@@ -61,8 +61,7 @@ test("/api tidak pernah disentuh atau disimpan", async () => {
 });
 
 test("daftar berkas di sw.js cocok dengan isi public/", () => {
-  const { before, after } = stamp();
-  assert.equal(before, after, "jalankan: npm run stamp");
+  for (const { before, after } of stamp()) assert.equal(before, after, "jalankan: npm run stamp");
 });
 
 test("modul layar pertama diminta sejak awal; sisanya hanya lewat extra.js, dan semuanya tetap ada tanpa sinyal", () => {

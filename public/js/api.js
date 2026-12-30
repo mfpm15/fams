@@ -8,7 +8,13 @@ export class ApiError extends Error {
 }
 
 let csrf = "";
-export const setCsrf = (value) => (csrf = value || "");
+let watcher = null; // laporan galat (report.js); api.js sendiri tidak tahu isinya
+export const watchCalls = (fn) => (watcher = fn);
+export const csrfToken = () => csrf;
+export const setCsrf = (value) => {
+  csrf = value || "";
+  if (csrf) watcher?.("", "");
+};
 
 async function once(path, { method, body, form, raw, timeout }) {
   const headers = { Accept: "application/json" };
@@ -20,9 +26,11 @@ async function once(path, { method, body, form, raw, timeout }) {
       method, headers, body: raw || form || (body ? JSON.stringify(body) : undefined),
       credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(timeout),
     });
-  } catch {
+  } catch (e) {
+    if (navigator.onLine !== false) watcher?.(path, e?.name === "TimeoutError" ? "lama" : "putus");
     throw new ApiError("Belum tersambung ke server", { network: true });
   }
+  if (res.status >= 500) watcher?.(path, String(res.status));
   let data = null;
   try {
     data = await res.json();

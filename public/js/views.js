@@ -1,5 +1,5 @@
 // Layar pertama: masuk, Beranda, dan Log. Halaman lain ada di pages.js. Fungsi di sini hanya mengubah keadaan menjadi HTML.
-import { age, clock, dateLong, dayName, describe, duration, minuteOfDay, num, partOfDay, SIDES, whenLabel } from "./format.js";
+import { age, clock, dateLong, dayName, describe, duration, minuteOfDay, num, partOfDay, SIDES, stopwatch, whenLabel } from "./format.js";
 import { icon, windowScene } from "./icons.js";
 import { S, now, queue, readJson } from "./state.js";
 import { agoText, blank, esc, eventRow, loading, ribbon, segments, tickText, timerName, totalsLine, waitingRow } from "./ui.js";
@@ -11,7 +11,7 @@ export let cameFrom = "home"; // layar utama terakhir, supaya Kembali dari obrol
 export function nav(page) {
   const top = page !== "plus" && TABS.some(([k]) => k === page);
   if (top) cameFrom = page;
-  const main = { ask: cameFrom, photos: "more", summary: "more", recap: "more", danger: "more", family: "more", auto: "more", medlog: "health", stock: "home" }[page] || page;
+  const main = { ask: cameFrom, photos: "more", summary: "more", recap: "more", danger: "more", family: "more", auto: "more", status: "more", medlog: "health", stock: "home" }[page] || page;
   return TABS.map(([k, label]) =>
     k === "plus"
       ? `<button class="nav-plus" data-act="quick" aria-label="Catat sesuatu">${icon("plus")}</button>`
@@ -152,7 +152,12 @@ function story() {
   const mic = HEARS && S.online && readJson("fams.mic") !== "off";
   return `<form class="story" data-form="story"><label for="story-text">${mic ? "Tulis atau ucapkan apa yang terjadi" : "Tulis yang terjadi, atau dikte lewat mikrofon di keyboard"}</label>
     <div class="${mic ? "has-mic" : ""}"><input id="story-text" name="q" maxlength="800" autocomplete="off" enterkeyhint="send" placeholder="asip 60 ml">
-    ${mic ? `<button type="button" class="round mic" data-act="listen" aria-label="Ucapkan" aria-pressed="false">${icon("mic")}</button>` : ""}<button class="round main" aria-label="Kirim">${icon("send")}</button></div></form>`;
+    ${mic ? `<button type="button" class="round mic" data-act="listen" aria-label="Ucapkan" aria-pressed="false">${icon("mic")}</button>` : ""}<button class="round main" aria-label="Kirim">${icon("send")}</button></div></form>${thinking()}`;
+}
+/** Pesan yang masih dikerjakan AI tetap terlihat setelah pemberitahuan pendeknya hilang. */
+function thinking() {
+  const m = S.chat.findLast?.((x) => x.status === "running" && !x.local);
+  return m ? `<a class="thinking" href="#/ask"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span>Asisten masih mengerjakan</span><span class="tick" data-tick="${m.at}" aria-hidden="true">${stopwatch(now() - m.at)}</span></a>` : "";
 }
 
 export function home() {

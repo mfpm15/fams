@@ -13,7 +13,7 @@ export const S = {
   home: null, homeAt: 0,
   logTab: "day", date: null, days: {}, history: null,
   healthTab: "med", meds: null, growth: null, medlog: null, family: null,
-  album: null, albumQuery: "", recap: null, report: null, chat: [], stock: null, vaccines: null, who: null, weight: null, awake: false,
+  album: null, albumQuery: "", recap: null, report: null, chat: [], stock: null, vaccines: null, who: null, weight: null, awake: false, owner: false, status: null,
   error: "", install: null, update: null,
 };
 

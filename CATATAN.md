@@ -4,7 +4,7 @@
 
 **Nama:** Zera (dulu Fams). Nama repo, kunci penyimpanan `fams.*`, dan cookie sengaja tetap, supaya pemasangan lama tidak putus.
 
-**Status (29 Des 2026):** versi 1 sudah tayang dari `main`. Versi 2 lengkap di branch `v2`, belum tayang; butuh server versi 2 dipasang lebih dulu.
+**Status (30 Des 2026):** versi 2 tayang dari `main` (`fc64d56`). Branch `v2` berisi perbaikan keandalan BOTKEL-V2-14, belum tayang; pasang server V2-14 lebih dulu.
 
 ## Keputusan
 
@@ -32,6 +32,11 @@
 - **Keyboard HP:** `--kb` berisi tinggi keyboard; lembar dan kotak tulis naik mengikutinya.
 - **Ketuk ganda** di halaman dalam setengah detik dihitung sekali. **Tengah malam:** Log pindah ke hari baru bila sebelumnya sedang di hari ini.
 - Timer besar, vaksin per usia, grafik WHO, ringkasan dokter, dan sakelar otomatis juga ada di `public/js/care.js`.
+
+- **Laporan galat** (`public/js/report.js`): jenis galat, berkas dan baris, versi, dan halaman dikirim ke `/api/client-error`. Pesan galat, isian, dan nomor catatan tidak ikut. Tanpa sinyal atau sebelum masuk: dibuang atau ditunggu di memori, tidak pernah disimpan. Paling banyak 10 jenis selama aplikasi terbuka. Galat yang membuat `main.js` sendiri gagal dimuat belum bisa dilaporkan.
+- **Nomor versi** ditulis `npm run stamp` ke `sw.js` dan `<meta name="app-version">`; keduanya selalu sama.
+- **Layar tunggu asisten** menulis keadaan di server (`helpers`, `usual`), bukan perkiraan HP. Dari Beranda, barisnya tetap terlihat selama asisten bekerja.
+- **Kesehatan Zera** (`#/status`, hanya pemilik): server, pemantau, cadangan, Drive, asisten, dan gangguan 7 hari.
 
 ## Terukur (29 Des 2026, data buatan, Chromium, CPU diperlambat 4x)
 

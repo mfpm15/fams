@@ -7,7 +7,7 @@ import { T } from "./health-texts.js";
 import { icon } from "./icons.js";
 import { S, now, persistent, uploads } from "./state.js";
 import { contactsLine } from "./temperature.js";
-import { blank, esc, helpBox, segments, sources } from "./ui.js";
+import { agoText, blank, esc, helpBox, segments, sources } from "./ui.js";
 import { back, cameFrom, connection, needSignal } from "./views.js";
 
 // --- Kesehatan ---
@@ -99,7 +99,7 @@ export function more(theme) {
     <section class="card list">${link("#/danger", "alert", "Tanda bahaya", "Kapan harus ke IGD, bisa dibuka tanpa sinyal")}</section>
     <section class="card list">${link("#/ask", "chat", "Asisten", "Tanya, catat lewat cerita, baca foto")}${link("#/photos", "photo", "Album", "Foto dan video asli di Google Drive")}${link("#/stock", "pump", "Stok ASI perah", "Isi, umur, dan tempat tiap wadah")}
       ${link("#/summary", "note", "Ringkasan untuk dokter", "7 hari terakhir, bisa dibagikan sebagai PDF")}${act("export", "file", "Unduh data", "30 hari terakhir, format CSV")}</section>
-    <section class="card list">${link("#/auto", "bolt", "Otomatis", "Tebakan, ringkasan pagi, dan pengingat di aplikasi")}</section>
+    <section class="card list">${link("#/auto", "bolt", "Otomatis", "Tebakan, ringkasan pagi, dan pengingat di aplikasi")}${S.owner ? link("#/status", "cloud", "Kesehatan Zera", "Server, cadangan, dan gangguan terakhir") : ""}</section>
     <section class="card"><h2>Tampilan</h2><div class="chips">${THEMES.map(([k, label]) => `<button class="chip" aria-pressed="${k === theme}" data-act="theme" data-value="${k}">${label}</button>`).join("")}</div></section>
     ${standalone ? "" : `<section class="card"><h2>Pasang di layar utama</h2>${S.install ? `<button class="btn main" data-act="install">${icon("phone")}Pasang aplikasi</button>` : "<p>iPhone: buka di Safari, ketuk Bagikan, lalu <b>Tambah ke Layar Utama</b>. Android: menu browser, lalu <b>Instal aplikasi</b>.</p>"}</section>`}
     <section class="card list">${act("open-pin", "key", "Ganti PIN", "Perlu PIN lama")}${act("logout", "phone", "Keluar dari HP ini", "Data di HP ini dihapus")}${act("revoke", "alert", "Keluarkan semua HP", "Bila ada HP yang hilang")}</section>
@@ -111,6 +111,40 @@ export const summary = () => reportPage(back("Ringkasan untuk dokter") + connect
 export const timer = timerPage;
 export const stock = () => stockPage(back("Stok ASI perah", "home") + connection());
 export const auto = () => autoPage(back("Otomatis") + connection());
+
+// --- Kesehatan Zera (pemilik) ---
+
+const secs = (s) => `${num(s < 10 ? s : Math.round(s))} detik`;
+const at = (ts) => whenLabel(ts, S.tz, S.today || new Date(now() * 1000).toLocaleDateString("en-CA", { timeZone: S.tz }));
+const QUIET_WATCH_SEC = 1800; // pemantau jalan tiap 10 menit
+
+export function status() {
+  const d = S.status;
+  const head = back("Kesehatan Zera") + connection();
+  if (!d) return `<main>${head}${needSignal(5)}</main>`;
+  const { watch, backup, drive, assistant: ai, troubles: t } = d;
+  const old = (ts) => !ts || d.server_now - ts > backup.limit_sec;
+  const quiet = !watch.at || d.server_now - watch.at > QUIET_WATCH_SEC;
+  // [baik?, ikon, judul, kalimat]; `null` berarti memang tidak dipakai atau belum ada datanya
+  const parts = [
+    [true, "home", "Server", `Menyala sejak ${at(d.server.since)}`],
+    [!quiet, "clock", "Pemantau otomatis", watch.at ? `Terakhir memeriksa ${agoText(watch.at)}${quiet ? ". Seharusnya tiap 10 menit" : ""}` : "Belum pernah jalan"],
+    [!old(backup.daily_at), "file", "Cadangan di server", backup.daily_at ? `Terakhir ${at(backup.daily_at)}${old(backup.daily_at) ? ". Seharusnya tiap malam" : ""}` : "Belum ada"],
+    [drive.configured ? !old(backup.drive_at) : null, "cloud", "Cadangan di Google Drive", backup.drive_at ? `Terakhir ${at(backup.drive_at)}${old(backup.drive_at) ? ". Seharusnya tiap malam" : ""}` : "Belum ada yang tercatat"],
+    [drive.configured ? drive.connected : null, "photo", "Sambungan Google Drive", !drive.configured ? "Belum dipasang" : drive.connected ? "Tersambung" : "Tidak menjawab. Foto baru menunggu di HP"],
+    [ai.configured ? !ai.last || ai.last.ok : null, "chat", "Asisten", !ai.configured ? "Belum dipasang" : !ai.last ? "Belum dipakai 7 hari terakhir"
+      : `${ai.last.ok ? `Jawaban terakhir ${secs(ai.last.seconds)}` : "Pertanyaan terakhir tidak terjawab"}${ai.usual ? `, biasanya sekitar ${ai.usual} detik` : ""}. ${ai.failed ? `${ai.failed} dari ${ai.count} tidak terjawab dalam 7 hari` : `${ai.count} terjawab dalam 7 hari`}`],
+  ];
+  const problems = [...new Set([...watch.problems, ...parts.filter((p) => p[0] === false && !watch.problems.length).map((p) => `${p[2]}: ${p[3].replace(/<[^>]+>/g, "")}`)])];
+  const row = ([ok, ic, title, text]) => `<div class="row health-row ${ok === false ? "bad" : ""}"><span class="dot">${icon(ic)}</span><span class="row-main"><b>${title}</b><small>${text}</small></span><span class="row-side"><b>${ok === null ? "" : ok ? "Baik" : "Periksa"}</b></span></div>`;
+  const count = (x, title, extra = "") => (x.times ? `<div class="row health-row"><span class="dot">${icon("alert")}</span><span class="row-main"><b>${title}</b><small>${x.times} kali${extra}, terakhir ${at(x.last_at)}</small></span></div>` : "");
+  const bumps = count(t.phone, "Tampilan di HP tersendat") + count(t.reach, "HP tersambung, tetapi server tidak terjangkau") + count(t.server, "Server gagal menjawab") + count(t.slow, "Menunggu lebih dari 2 detik", `, terlama ${secs(t.slow.worst_ms / 1000)}`);
+  return `<main>${head}
+    <section class="card verdict ${problems.length ? "bad" : ""}"><span class="dot">${icon(problems.length ? "alert" : "check")}</span><div><h2>${problems.length ? "Ada yang perlu diperiksa" : "Semua berjalan baik"}</h2>${problems.length ? problems.map((p) => `<p>${esc(p)}</p>`).join("") : `<p>Diperiksa ${at(d.server_now)}.</p>`}</div></section>
+    <section class="card list">${parts.map(row).join("")}</section>
+    <section class="card list"><h2>Gangguan 7 hari terakhir</h2>${bumps || `<p class="none">Tidak ada yang tercatat.</p>`}</section>
+    <p class="hint">Hanya pemilik yang bisa membuka halaman ini. Yang dicatat hanya jenis gangguan dan waktunya, bukan isi catatan. Bila server mati total, pesan peringatan di Telegram ikut berhenti.</p></main>`;
+}
 
 export function family() {
   const f = S.family;

@@ -1,4 +1,5 @@
 // Titik masuk: alur masuk, pengambilan data, dan ketukan di layar pertama. Sisanya di extra.js, dimuat sesudah layar pertama tampil.
+import "./report.js"; // paling awal, supaya galat bagian lain ikut terlaporkan
 import { call, post, setCsrf, newId } from "./api.js";
 import { clock, describe, shiftDay, weightHint } from "./format.js";
 import { icon } from "./icons.js";
@@ -10,9 +11,9 @@ import * as views from "./views.js";
 
 export { setCsrf };
 const $ = (id) => document.getElementById(id);
-const PAGES = ["home", "log", "health", "more", "photos", "ask", "summary", "recap", "danger", "family", "medlog", "timer", "stock", "auto"];
+const PAGES = ["home", "log", "health", "more", "photos", "ask", "summary", "recap", "danger", "family", "medlog", "timer", "stock", "auto", "status"];
 export const page = () => PAGES.find((p) => location.hash.split("?")[0] === `#/${p}`) || "home";
-const TITLES = { log: "Log", health: "Kesehatan", more: "Lainnya", photos: "Album", ask: "Asisten", summary: "Ringkasan untuk dokter", recap: "Rekap bulan", danger: "Tanda bahaya", family: "Keluarga", medlog: "Riwayat minum", timer: "Timer", stock: "Stok ASI perah", auto: "Otomatis" };
+const TITLES = { log: "Log", health: "Kesehatan", more: "Lainnya", photos: "Album", ask: "Asisten", summary: "Ringkasan untuk dokter", recap: "Rekap bulan", danger: "Tanda bahaya", family: "Keluarga", medlog: "Riwayat minum", timer: "Timer", stock: "Stok ASI perah", auto: "Otomatis", status: "Kesehatan Zera" };
 
 // --- Bagian yang dimuat belakangan ---
 
@@ -238,7 +239,10 @@ async function loadPage() {
   } else if (p === "photos") S.album = await get(`/api/memories?q=${encodeURIComponent(S.albumQuery)}`);
   else if (p === "recap" && !S.recap?.dirty) S.recap = await get(`/api/recap?month=${S.recap?.month || S.today?.slice(0, 7) || ""}`);
   else if (p === "summary") S.report = await get("/api/report");
-  else if (p === "stock") S.stock = await get("/api/stock");
+  else if (p === "status") {
+    // Bertanya ke Google Drive juga, jadi penyegaran berkala cukup tiap dua menit
+    if (!S.status || now() - S.status.server_now > 120) S.status = await get("/api/status");
+  } else if (p === "stock") S.stock = await get("/api/stock");
   else if (p === "ask") await (await more()).chat.loadThread();
   else if (p === "timer" || p === "auto") await loadHome();
   return undefined;
@@ -292,7 +296,7 @@ export async function refreshAgain() {
 export function takeSession(s) {
   setCsrf(s.csrf);
   syncClock(s.server_now);
-  Object.assign(S, { setup: s.setup_needed === true, online: true, bodyNote: s.body_photo_note || "", birth: s.birth_date || null, contacts: s.emergency_contacts || "", me: s.me, caregivers: s.caregivers, tz: s.timezone, error: "" });
+  Object.assign(S, { setup: s.setup_needed === true, owner: s.owner === true, online: true, bodyNote: s.body_photo_note || "", birth: s.birth_date || null, contacts: s.emergency_contacts || "", me: s.me, caregivers: s.caregivers, tz: s.timezone, error: "" });
   writeJson("fams.me", s.me);
   writeJson("fams.tz", s.timezone);
   writeJson("fams.birth", S.birth);

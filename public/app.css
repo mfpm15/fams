@@ -419,6 +419,18 @@ main.ask { padding-bottom: calc(11rem + var(--safe-b)); }
 .say.mine { justify-self: end; background: var(--night); color: var(--on-night); border-radius: 20px 20px 6px 20px; max-width: 85%; }
 .say.emergency { background: var(--late-bg); color: var(--late); }
 .say.wait { color: var(--muted); }
+.say .tick, .thinking .tick { font-variant-numeric: tabular-nums; font-weight: 700; }
+.thinking { display: flex; align-items: center; gap: .25rem .5rem; min-height: 2.75rem; padding: 0 .25rem; color: var(--muted); font-weight: 700; text-decoration: none; }
+.thinking .tick { margin-left: auto; }
+.thinking .dots { margin-right: 0; }
+.verdict { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .75rem; align-items: start; }
+.verdict .dot { background: var(--diaper-s); color: var(--diaper-t); }
+.verdict.bad .dot, .health-row.bad .dot { background: var(--late-bg); color: var(--late); }
+.verdict h2 { margin: 0 0 .125rem; }
+.verdict p { margin: 0; overflow-wrap: anywhere; }
+.verdict p + p { margin-top: .5rem; }
+.health-row.bad .row-side b { color: var(--late); }
+.card.list .none { margin: 0; padding: .5rem; color: var(--muted); }
 .askbar { position: fixed; z-index: 1; inset: auto 0 calc(3.875rem + var(--safe-b)); display: grid; grid-template-columns: auto 1fr auto; gap: .5rem; padding: .625rem 1rem 1.375rem; background: var(--bg); max-width: 34rem; margin: 0 auto; }
 .askbar .btn { padding-inline: 1.25rem; }
 /* Papan ketik terbuka: menu bawah menyingkir, kotak tulis tepat di atasnya */
